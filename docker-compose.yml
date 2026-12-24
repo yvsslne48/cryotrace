@@ -1,0 +1,92 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "1883:1883"   # MQTT (plugin rabbitmq_mqtt pour l'ESP8266 / simulateur)
+      - "5672:5672"   # AMQP (Django Backend via pika)
+      - "15672:15672" # Interface Web RabbitMQ Management
+    volumes:
+      - ./Backend/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./Backend/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  backend:
+    build: ./Backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./Backend/data:/app/data
+    env_file:
+      - path: ./Backend/.env
+        required: false
+    environment:
+      DJANGO_DATA_DIR: /app/data
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: coldchain
+      RABBITMQ_PASSWORD: coldchain123
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  mqtt-worker:
+    build: ./Backend
+    command: ["python", "manage.py", "run_mqtt"]
+    volumes:
+      - ./Backend/data:/app/data
+    env_file:
+      - path: ./Backend/.env
+        required: false
+    environment:
+      DJANGO_DATA_DIR: /app/data
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: coldchain
+      RABBITMQ_PASSWORD: coldchain123
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build: ./Frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  dht-simulator:
+    build: ./DHT
+    profiles: ["simulator"]
+    environment:
+      MQTT_BROKER: rabbitmq
+      MQTT_PORT: "1883"
+      MQTT_TOPIC_DATA: iot/dht11/data
+      SIM_INTERVAL: "1200"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mqtt-worker:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  rabbitmq_data:

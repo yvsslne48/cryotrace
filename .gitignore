@@ -1,0 +1,22 @@
+# Python / Django
+.venv/
+__pycache__/
+*.py[cod]
+Backend/.env
+Backend/data/*.sqlite3-wal
+Backend/data/*.sqlite3-shm
+DHT/__pycache__/
+
+# Angular / Node
+node_modules/
+dist/
+.angular/
+
+# Firmware secrets
+DHT/config.h
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+*.log

@@ -1,0 +1,298 @@
+from datetime import timedelta
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.authtoken.models import Token
+from rest_framework.test import APIClient
+
+from .models import Configuration, Dht11, Incident, MessageIncident, Operateur
+from .mqtt_client import mqtt_topic_to_routing_key, process_mqtt_payload, publish_led_command
+
+User = get_user_model()
+
+
+class ColdChainTestCase(TestCase):
+    def setUp(self):
+        self.cfg = Configuration.get_active()
+        self.admin = User.objects.create_superuser('admin_t', 'admin@test.local', 'pass123')
+        self.tech_user = User.objects.create_user('tech_t', 'tech@test.local', 'pass123', first_name='Yassine')
+        self.mgr_user = User.objects.create_user('mgr_t', 'mgr@test.local', 'pass123', first_name='Oussama')
+        self.ceo_user = User.objects.create_user('ceo_t', 'ceo@test.local', 'pass123', first_name='Directeur')
+        self.no_profile_user = User.objects.create_user('guest_t', 'guest@test.local', 'pass123')
+
+        self.tech = Operateur.objects.create(user=self.tech_user, role=Operateur.Role.TECH, telephone='0601')
+        self.mgr = Operateur.objects.create(user=self.mgr_user, role=Operateur.Role.MANAGER, telephone='0602')
+        self.ceo = Operateur.objects.create(user=self.ceo_user, role=Operateur.Role.CEO, telephone='0603')
+
+        self.client = APIClient()
+
+    def auth_as(self, user):
+        token, _ = Token.objects.get_or_create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+
+    def post_temp(self, temp, hum=50.0):
+        with mock.patch('DHT.services.envoyer_email'), mock.patch('DHT.services.envoyer_telegram'):
+            return self.client.post('/api/post', {'temp': temp, 'hum': hum}, format='json')
+
+    def test_pdf_page_9_full_sequence(self):
+        """Valide la séquence exacte : 5, 9, 11, 1, 6, 2, 8, 9, null."""
+        # 5°C : aucun incident
+        r = self.post_temp(5)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(Incident.objects.count(), 0)
+
+        # 9°C : ouverture min=max=9
+        r = self.post_temp(9)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(Incident.objects.count(), 1)
+        inc1 = Incident.objects.first()
+        self.assertTrue(inc1.en_cours)
+        self.assertEqual((inc1.temperature_min, inc1.temperature_max), (9.0, 9.0))
+
+        # 11°C : même incident, max=11
+        self.post_temp(11)
+        self.assertEqual(Incident.objects.count(), 1)
+        inc1.refresh_from_db()
+        self.assertEqual((inc1.temperature_min, inc1.temperature_max), (9.0, 11.0))
+
+        # 1°C : même incident, min=1
+        self.post_temp(1)
+        self.assertEqual(Incident.objects.count(), 1)
+        inc1.refresh_from_db()
+        self.assertEqual((inc1.temperature_min, inc1.temperature_max), (1.0, 11.0))
+
+        # 6°C : clôture sans inclure 6°C dans min/max
+        self.post_temp(6)
+        inc1.refresh_from_db()
+        self.assertFalse(inc1.en_cours)
+        self.assertIsNotNone(inc1.fin)
+        self.assertIsNotNone(inc1.duree)
+        self.assertEqual((inc1.temperature_min, inc1.temperature_max), (1.0, 11.0))
+
+        # 2°C puis 8°C (bornes inclusives) : aucun nouvel incident
+        self.post_temp(2)
+        self.post_temp(8)
+        self.assertEqual(Incident.objects.count(), 1)
+
+        # 9°C : nouvel incident ouvert
+        self.post_temp(9)
+        self.assertEqual(Incident.objects.count(), 2)
+        inc2 = Incident.objects.filter(en_cours=True).first()
+        self.assertIsNotNone(inc2)
+        self.assertNotEqual(inc1.id, inc2.id)
+        self.assertEqual((inc2.temperature_min, inc2.temperature_max), (9.0, 9.0))
+
+        # null : aucun changement d'état
+        r_null = self.post_temp(None)
+        self.assertEqual(r_null.status_code, 201)
+        self.assertEqual(Incident.objects.count(), 2)
+        inc2.refresh_from_db()
+        self.assertTrue(inc2.en_cours)
+        self.assertEqual((inc2.temperature_min, inc2.temperature_max), (9.0, 9.0))
+
+    def test_esp8266_payload_format(self):
+        payload = {
+            'device_id': 'LAB1-FRIGO01-T1',
+            'seq': 12,
+            'ts': '2026-12-23T12:40:00Z',
+            'temperature_c': 10.5,
+            'humidity_pct': 47.0,
+            'rssi_dbm': -61,
+            'fw': '1.0.0',
+        }
+        with mock.patch('DHT.services.envoyer_email'), mock.patch('DHT.services.envoyer_telegram'):
+            r = self.client.post('/api/v1/mesures', payload, format='json')
+        self.assertEqual(r.status_code, 201)
+        m = Dht11.objects.first()
+        self.assertEqual((m.temp, m.hum), (10.5, 47.0))
+        self.assertEqual(Incident.objects.filter(en_cours=True).count(), 1)
+
+    def test_auth_and_mission_3_permissions(self):
+        # Unauthenticated sensor POST works
+        self.assertEqual(self.post_temp(5.5).status_code, 201)
+        # Unauthenticated reads blocked
+        self.assertEqual(self.client.get('/api/get').status_code, 401)
+        self.assertEqual(self.client.get('/api/dashboard/').status_code, 401)
+        self.assertEqual(self.client.get('/api/incidents/').status_code, 401)
+        self.assertEqual(self.client.get('/api/admin/users/').status_code, 401)
+
+        # Authenticated user without Operateur profile gets 403 on /api/incidents/
+        self.auth_as(self.no_profile_user)
+        self.assertEqual(self.client.get('/api/get').status_code, 200)
+        self.assertEqual(self.client.get('/api/incidents/').status_code, 403)
+
+        # Non-admin operator gets 403 on /api/admin/*
+        self.auth_as(self.tech_user)
+        self.assertEqual(self.client.get('/api/incidents/').status_code, 200)
+        self.assertEqual(self.client.get('/api/admin/users/').status_code, 403)
+        self.assertEqual(self.client.get('/api/admin/config/').status_code, 403)
+
+    def test_independent_acks_and_no_double_ack_mission_2(self):
+        self.post_temp(10.0)
+        inc = Incident.objects.get()
+
+        # TECH ACK
+        self.auth_as(self.tech_user)
+        r1 = self.client.post(f'/api/incidents/{inc.id}/ack/', {'message': 'Intervention prévue'}, format='json')
+        self.assertEqual(r1.status_code, 200)
+        inc.refresh_from_db()
+        self.assertTrue(inc.ack1)
+        self.assertFalse(inc.ack2)
+        self.assertFalse(inc.ack3)
+        self.assertTrue(inc.en_cours)
+        self.assertIsNone(inc.fin)
+        self.assertEqual(inc.message1, 'Intervention prévue')
+        self.assertIsNotNone(inc.ack1_at)
+        self.assertEqual(inc.ack1_by, 'Yassine')
+
+        # Duplicate TECH ACK refused (403) without overwriting original message
+        r_dup = self.client.post(f'/api/incidents/{inc.id}/ack/', {'message': 'Ecrasement'}, format='json')
+        self.assertEqual(r_dup.status_code, 403)
+        inc.refresh_from_db()
+        self.assertEqual(inc.message1, 'Intervention prévue')
+
+        # MANAGER ACK
+        self.auth_as(self.mgr_user)
+        r2 = self.client.post(f'/api/incidents/{inc.id}/ack/', {'message': 'Suivi manager'}, format='json')
+        self.assertEqual(r2.status_code, 200)
+
+        # CEO ACK
+        self.auth_as(self.ceo_user)
+        r3 = self.client.post(f'/api/incidents/{inc.id}/ack/', {'message': 'Vu direction'}, format='json')
+        self.assertEqual(r3.status_code, 200)
+
+        inc.refresh_from_db()
+        self.assertTrue(inc.ack1 and inc.ack2 and inc.ack3)
+        self.assertEqual(inc.message1, 'Intervention prévue')
+        self.assertEqual(inc.message2, 'Suivi manager')
+        self.assertEqual(inc.message3, 'Vu direction')
+        self.assertTrue(inc.en_cours)
+        self.assertEqual(MessageIncident.objects.filter(incident=inc, est_ack=True).count(), 3)
+
+    def test_messages_and_manual_close(self):
+        self.post_temp(12.0)
+        inc = Incident.objects.get()
+        self.auth_as(self.tech_user)
+        r_msg = self.client.post(f'/api/incidents/{inc.id}/messages/', {'contenu': 'Porte ouverte'}, format='json')
+        self.assertEqual(r_msg.status_code, 201)
+
+        r_close = self.client.post(f'/api/incidents/{inc.id}/close/', {'note': 'Porte refermée'}, format='json')
+        self.assertEqual(r_close.status_code, 200)
+        inc.refresh_from_db()
+        self.assertFalse(inc.en_cours)
+        self.assertTrue(inc.cloture_manuelle)
+        self.assertEqual(inc.messages.count(), 2)
+
+    def test_admin_users_and_config_affect_detection(self):
+        self.auth_as(self.admin)
+        # Update thresholds to 10..20
+        r_cfg = self.client.put(
+            '/api/admin/config/',
+            {'seuil_min': 10.0, 'seuil_max': 20.0, 'intervalle_mesure_min': 20},
+            format='json',
+        )
+        self.assertEqual(r_cfg.status_code, 200)
+
+        # 15°C should not open an incident under 10..20
+        self.post_temp(15.0)
+        self.assertEqual(Incident.objects.count(), 0)
+
+        # Duplicate role refused with 400
+        r_dup_role = self.client.post(
+            '/api/admin/users/',
+            {'username': 'tech2', 'password': 'password123', 'role': 'TECH'},
+            format='json',
+        )
+        self.assertEqual(r_dup_role.status_code, 400)
+
+        # Create & delete normal user
+        r_new = self.client.post(
+            '/api/admin/users/',
+            {'username': 'observer1', 'password': 'password123', 'first_name': 'Obs'},
+            format='json',
+        )
+        self.assertEqual(r_new.status_code, 201)
+        new_id = r_new.json()['id']
+        self.assertEqual(self.client.delete(f'/api/admin/users/{new_id}/').status_code, 204)
+
+    def test_dashboard_and_ai_prediction(self):
+        now = timezone.now()
+        for i, temp in enumerate([4.0, 4.8, 5.6, 6.5, 7.2, 7.9]):
+            m = Dht11.objects.create(temp=temp, hum=50.0)
+            Dht11.objects.filter(pk=m.pk).update(dt=now - timedelta(minutes=(5 - i) * 20))
+
+        self.auth_as(self.tech_user)
+        r = self.client.get('/api/dashboard/?period=24h')
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertIn('stats', data)
+        self.assertIn('prediction', data)
+        pred = data['prediction']
+        self.assertTrue(pred['disponible'])
+        self.assertEqual(len(pred['predictions']), 6)
+        self.assertEqual(pred['tendance'], 'hausse')
+        self.assertTrue(pred['risque_incident'])
+        self.assertIsNotNone(pred['temps_avant_alerte_min'])
+
+    def test_mqtt_payload_opens_closes_and_handles_null(self):
+        with mock.patch('DHT.services.envoyer_email'), mock.patch('DHT.services.envoyer_telegram'):
+            m1 = process_mqtt_payload(b'{"temp": 9.5, "hum": 50}')
+        self.assertIsNotNone(m1)
+        self.assertEqual(Incident.objects.filter(en_cours=True).count(), 1)
+        inc = Incident.objects.get()
+        self.assertEqual((inc.temperature_min, inc.temperature_max), (9.5, 9.5))
+
+        # Format ESP8266 normal : clôture sans altérer min/max
+        with mock.patch('DHT.services.envoyer_email'), mock.patch('DHT.services.envoyer_telegram'):
+            m2 = process_mqtt_payload(
+                b'{"device_id": "LAB1-FRIGO01-T1", "temperature_c": 5.5, "humidity_pct": 48.0}'
+            )
+        self.assertIsNotNone(m2)
+        inc.refresh_from_db()
+        self.assertFalse(inc.en_cours)
+        self.assertEqual((inc.temperature_min, inc.temperature_max), (9.5, 9.5))
+
+        # temp=null : enregistré sans changer l'état
+        m3 = process_mqtt_payload(b'{"temp": null, "hum": 50}')
+        self.assertIsNotNone(m3)
+        self.assertIsNone(m3.temp)
+        self.assertEqual(Incident.objects.count(), 1)
+
+        # JSON invalide : ignoré proprement
+        self.assertIsNone(process_mqtt_payload(b'{not valid json'))
+        self.assertEqual(Dht11.objects.count(), 3)
+
+    def test_mqtt_led_command_and_api_auth(self):
+        self.assertEqual(mqtt_topic_to_routing_key('iot/dht11/data'), 'iot.dht11.data')
+        self.assertEqual(mqtt_topic_to_routing_key('/iot/esp8266/led/'), 'iot.esp8266.led')
+
+        mock_conn = mock.MagicMock()
+        mock_conn.is_open = True
+        mock_channel = mock.MagicMock()
+        mock_conn.channel.return_value = mock_channel
+
+        with mock.patch('DHT.mqtt_client.pika.BlockingConnection', return_value=mock_conn):
+            cmd = publish_led_command('on')
+        self.assertEqual(cmd, 'ON')
+        mock_channel.basic_publish.assert_called_once()
+        publish_kwargs = mock_channel.basic_publish.call_args.kwargs
+        self.assertEqual(publish_kwargs['exchange'], 'amq.topic')
+        self.assertEqual(publish_kwargs['routing_key'], 'iot.esp8266.led')
+        self.assertEqual(publish_kwargs['body'], b'ON')
+        mock_conn.close.assert_called_once()
+
+        with self.assertRaises(ValueError):
+            publish_led_command('blink')
+
+        # Sans authentification : refusé (401)
+        self.assertEqual(self.client.post('/api/led/on').status_code, 401)
+
+        # Avec authentification : publie via RabbitMQ
+        self.auth_as(self.tech_user)
+        with mock.patch('DHT.api.publish_led_command', return_value='ON') as pub_mock:
+            r = self.client.post('/api/led/on')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {'status': 'ok', 'led': 'ON'})
+        pub_mock.assert_called_once_with('on')

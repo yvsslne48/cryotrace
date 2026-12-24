@@ -1,0 +1,83 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+
+import {
+  CreateUserPayload,
+  DashboardResponse,
+  DhtReading,
+  Incident,
+  IncidentMessage,
+  IncidentsResponse,
+  PredictionResponse,
+  SystemConfig,
+  UserProfile,
+} from './models';
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly http = inject(HttpClient);
+
+  getDashboard(period: '24h' | '7d' | '30d' | 'all' = '24h'): Observable<DashboardResponse> {
+    const params = new HttpParams().set('period', period);
+    return this.http.get<DashboardResponse>('/api/dashboard/', { params });
+  }
+
+  getLatest(): Observable<{ mesure: DhtReading; config: SystemConfig }> {
+    return this.http.get<{ mesure: DhtReading; config: SystemConfig }>('/api/latest/');
+  }
+
+  getMeasurements(limit = 200): Observable<{ data: DhtReading[] }> {
+    const params = new HttpParams().set('limit', String(limit));
+    return this.http.get<{ data: DhtReading[] }>('/api/get', { params });
+  }
+
+  postReading(temp: number | null, hum = 50): Observable<DhtReading> {
+    return this.http.post<DhtReading>('/api/post', { temp, hum });
+  }
+
+  getPrediction(): Observable<PredictionResponse> {
+    return this.http.get<PredictionResponse>('/api/prediction/');
+  }
+
+  getIncidents(status: 'all' | 'open' | 'closed' = 'all'): Observable<IncidentsResponse> {
+    const params = new HttpParams().set('status', status);
+    return this.http.get<IncidentsResponse>('/api/incidents/', { params });
+  }
+
+  getIncident(id: number): Observable<Incident> {
+    return this.http.get<Incident>(`/api/incidents/${id}/`);
+  }
+
+  ackIncident(id: number, message: string): Observable<Incident> {
+    return this.http.post<Incident>(`/api/incidents/${id}/ack/`, { message });
+  }
+
+  postIncidentMessage(id: number, contenu: string): Observable<IncidentMessage> {
+    return this.http.post<IncidentMessage>(`/api/incidents/${id}/messages/`, { contenu });
+  }
+
+  closeIncident(id: number, note = ''): Observable<Incident> {
+    return this.http.post<Incident>(`/api/incidents/${id}/close/`, { note });
+  }
+
+  getUsers(): Observable<{ users: UserProfile[] }> {
+    return this.http.get<{ users: UserProfile[] }>('/api/admin/users/');
+  }
+
+  createUser(payload: CreateUserPayload): Observable<UserProfile> {
+    return this.http.post<UserProfile>('/api/admin/users/', payload);
+  }
+
+  deleteUser(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/admin/users/${id}/`);
+  }
+
+  getConfig(): Observable<SystemConfig> {
+    return this.http.get<SystemConfig>('/api/admin/config/');
+  }
+
+  updateConfig(payload: Partial<SystemConfig>): Observable<SystemConfig> {
+    return this.http.put<SystemConfig>('/api/admin/config/', payload);
+  }
+}
