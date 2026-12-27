@@ -1,0 +1,128 @@
+<div class="obs-page-header">
+  <div>
+    <h1 class="obs-page-title">Archives des <em class="editorial">incidents</em></h1>
+    <p class="obs-page-sub">Un incident est classé grave au-delà de 10 heures.</p>
+  </div>
+  <div class="toolbar">
+    <p-button
+      label="Exporter CSV"
+      size="small"
+      [disabled]="filtered().length === 0"
+      (onClick)="exportCsv()"
+    >
+      <ng-template #icon>
+        <lucide-icon [img]="icons.download" [size]="14" aria-hidden="true" />
+      </ng-template>
+    </p-button>
+  </div>
+</div>
+
+<div class="filter-bar page-enter stagger-1">
+  <p-selectbutton
+    [options]="filterOptions"
+    [ngModel]="archiveFilter()"
+    (ngModelChange)="archiveFilter.set($event || 'all')"
+    optionLabel="label"
+    optionValue="value"
+    [allowEmpty]="false"
+  />
+  <input
+    pInputText
+    type="search"
+    class="search-field"
+    placeholder="ID, auteur ou message…"
+    aria-label="Filtrer les incidents archivés"
+    [ngModel]="query()"
+    (ngModelChange)="query.set($event)"
+  />
+</div>
+
+@if (loading()) {
+  <div class="obs-card" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+    @for (r of [1, 2, 3, 4]; track r) {
+      <p-skeleton width="100%" height="36px" borderRadius="6px" />
+    }
+  </div>
+} @else if (loadError()) {
+  <div class="obs-card obs-error-card page-enter">
+    <lucide-icon
+      [img]="icons.alert"
+      [size]="26"
+      style="color: var(--accent-crimson)"
+      aria-hidden="true"
+    />
+    <strong>Impossible de charger l'archivage</strong>
+    <p>{{ loadError() }}</p>
+    <p-button
+      label="Réessayer"
+      severity="secondary"
+      size="small"
+      [outlined]="true"
+      (onClick)="load()"
+    />
+  </div>
+} @else {
+  <section class="obs-card table-card records history-records page-enter stagger-2">
+    <p-table
+      [value]="filtered()"
+      [paginator]="filtered().length > 10"
+      [rows]="10"
+      responsiveLayout="scroll"
+    >
+      <ng-template #header>
+        <tr>
+          <th pSortableColumn="id">ID <p-sortIcon field="id" /></th>
+          <th pSortableColumn="debut">Début <p-sortIcon field="debut" /></th>
+          <th pSortableColumn="duree_secondes">Durée <p-sortIcon field="duree_secondes" /></th>
+          <th>Statut</th>
+          <th>Gravité</th>
+          <th aria-label="Détails"></th>
+        </tr>
+      </ng-template>
+      <ng-template #body let-inc>
+        <tr>
+          <td>
+            <a [routerLink]="['/incidents', inc.id]" class="id-link mono">#{{ inc.id }}</a>
+          </td>
+          <td data-label="Début" class="mono">{{ inc.debut | date: 'dd/MM/yy HH:mm' }}</td>
+          <td data-label="Durée" class="mono">{{ inc.duree_affichage }}</td>
+          <td data-label="Statut">
+            <p-tag
+              [value]="inc.en_cours ? 'En cours' : 'Clôturé'"
+              [severity]="inc.en_cours ? 'danger' : 'success'"
+            />
+          </td>
+          <td data-label="Gravité">
+            <span
+              class="grave-cell"
+              [class.grave-text-bad]="inc.est_grave"
+              [class.grave-text-ok]="!inc.est_grave"
+            >
+              <span class="grave-dot" [class.is-grave]="inc.est_grave" aria-hidden="true"></span>
+              {{ inc.est_grave ? 'Grave (> 10 h)' : 'Non grave (≤ 10 h)' }}
+            </span>
+          </td>
+          <td style="text-align: right">
+            <a
+              [routerLink]="['/incidents', inc.id]"
+              class="arrow-link"
+              [attr.aria-label]="'Détails de l’incident ' + inc.id"
+            >
+              <lucide-icon [img]="icons.arrow" [size]="22" [strokeWidth]="1.6" aria-hidden="true" />
+            </a>
+          </td>
+        </tr>
+      </ng-template>
+      <ng-template #emptymessage>
+        <tr>
+          <td colspan="6">
+            <div class="obs-empty">
+              <strong>Aucun incident archivé</strong>
+              Modifiez votre filtre ou attendez la détection d'un incident.
+            </div>
+          </td>
+        </tr>
+      </ng-template>
+    </p-table>
+  </section>
+}

@@ -1,14 +1,19 @@
 <!doctype html>
-<html lang="fr" class="app-dark">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <title>CryoTrace — Supervision de température</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" type="image/x-icon" href="favicon.ico">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="cryo.svg">
+  <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    try {
+      const saved = localStorage.getItem('cryotrace_theme');
+      document.documentElement.classList.toggle('app-dark',
+        saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+    } catch {}
+  </script>
 </head>
 <body>
   <app-root></app-root>

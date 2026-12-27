@@ -1,0 +1,308 @@
+<div class="app-shell">
+  <!-- Desktop collapsible sidebar -->
+  <aside class="sidebar" [class.collapsed]="collapsed()" aria-label="Navigation principale">
+    <div class="sidebar-top">
+      <a
+        [routerLink]="homeRoute()"
+        class="brand"
+        aria-label="CryoTrace"
+        [pTooltip]="collapsed() ? 'CryoTrace' : undefined"
+        tooltipPosition="right"
+      >
+        <span class="burst" aria-hidden="true"></span>
+        @if (!collapsed()) {
+          <span class="brand-name">CryoTrace</span>
+        }
+      </a>
+
+      <div class="top-actions" [class.col]="collapsed()">
+        <button
+          type="button"
+          class="icon-btn"
+          (click)="collapsed.set(!collapsed())"
+          [pTooltip]="collapsed() ? 'Déplier le menu' : 'Réduire le menu'"
+          tooltipPosition="right"
+          [attr.aria-expanded]="!collapsed()"
+          aria-label="Réduire ou déplier la barre latérale"
+        >
+          <lucide-icon [img]="icons.panelLeft" [size]="16" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+
+    <!-- Search trigger (Cmd+K) -->
+    <button
+      type="button"
+      class="search-trigger"
+      [class.icon-only]="collapsed()"
+      (click)="openCommandPalette()"
+      [pTooltip]="collapsed() ? 'Rechercher (⌘K)' : undefined"
+      tooltipPosition="right"
+      aria-label="Ouvrir la palette de commandes"
+    >
+      <lucide-icon [img]="icons.search" [size]="15" aria-hidden="true" />
+      @if (!collapsed()) {
+        <span class="search-placeholder">Rechercher</span>
+        <span class="kbd-group" aria-hidden="true"> <kbd>⌘</kbd><kbd>K</kbd> </span>
+      }
+    </button>
+
+    <!-- Grouped navigation -->
+    <div class="nav-scroll">
+      @if (!collapsed()) {
+        <div class="nav-group-label">Supervision</div>
+      }
+      <nav class="nav-list" aria-label="Supervision">
+        @for (item of mainItems; track item.route) {
+          @if (item.visible()) {
+            <a
+              [routerLink]="item.route"
+              routerLinkActive="active"
+              class="nav-item"
+              [class.icon-only]="collapsed()"
+              [pTooltip]="collapsed() ? item.label : undefined"
+              tooltipPosition="right"
+              [attr.aria-label]="collapsed() ? item.label : null"
+            >
+              <lucide-icon [img]="item.icon" [size]="16" aria-hidden="true" />
+              @if (!collapsed()) {
+                <span class="nav-label">{{ item.label }}</span>
+                @if (item.badge && item.badge() > 0) {
+                  <span
+                    class="nav-badge tabular"
+                    [attr.aria-label]="item.badge() + ' incident(s) ouvert(s)'"
+                    >{{ item.badge() }}</span
+                  >
+                }
+              } @else if (item.badge && item.badge() > 0) {
+                <span class="collapsed-dot pulse-danger" aria-hidden="true"></span>
+              }
+            </a>
+          }
+        }
+      </nav>
+
+      @if (auth.isAdmin()) {
+        @if (!collapsed()) {
+          <div class="nav-group-label" style="margin-top: 18px">Système</div>
+        }
+        <nav class="nav-list" aria-label="Système" [style.margin-top]="collapsed() ? '10px' : '0'">
+          <a
+            routerLink="/admin"
+            routerLinkActive="active"
+            class="nav-item"
+            [class.icon-only]="collapsed()"
+            [pTooltip]="collapsed() ? 'Administration' : undefined"
+            tooltipPosition="right"
+            [attr.aria-label]="collapsed() ? 'Administration' : null"
+          >
+            <lucide-icon [img]="icons.settings" [size]="16" aria-hidden="true" />
+            @if (!collapsed()) {
+              <span class="nav-label">Administration</span>
+            }
+          </a>
+        </nav>
+      }
+    </div>
+
+    @if (!collapsed() && config(); as cfg) {
+      <section class="info-box">
+        <div class="info-title">
+          <lucide-icon [img]="icons.activity" [size]="16" aria-hidden="true" />
+          Capteur DHT11
+        </div>
+        <strong>{{ cfg.seuil_min }} – {{ cfg.seuil_max }} °C</strong>
+        <div>Mesure toutes les {{ cfg.intervalle_mesure_min }} min</div>
+        <div class="protocol">RabbitMQ · MQTT · 1883</div>
+      </section>
+    }
+    <button
+      type="button"
+      class="theme-control"
+      [class.icon-only]="collapsed()"
+      (click)="theme.toggle()"
+      [pTooltip]="theme.isDark() ? 'Passer en mode clair' : 'Passer en mode sombre'"
+      tooltipPosition="right"
+      [attr.aria-label]="theme.isDark() ? 'Passer en mode clair' : 'Passer en mode sombre'"
+    >
+      <lucide-icon [img]="theme.isDark() ? icons.sun : icons.moon" [size]="16" aria-hidden="true" />
+      @if (!collapsed()) {
+        <span>{{ theme.isDark() ? 'Mode clair' : 'Mode sombre' }}</span>
+      }
+    </button>
+
+    <!-- Bottom profile card -->
+    @if (auth.user(); as user) {
+      <div class="profile-card" [class.collapsed]="collapsed()">
+        <div class="profile-avatar" aria-hidden="true">{{ initials(user.full_name) }}</div>
+        @if (!collapsed()) {
+          <div class="profile-meta">
+            <div class="profile-name">{{ user.full_name }}</div>
+            <div class="profile-role">{{ user.role_display }}</div>
+          </div>
+          <button
+            type="button"
+            class="icon-btn"
+            (click)="auth.logout()"
+            pTooltip="Déconnexion"
+            tooltipPosition="top"
+            aria-label="Se déconnecter"
+          >
+            <lucide-icon [img]="icons.logout" [size]="15" aria-hidden="true" />
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="icon-btn"
+            (click)="auth.logout()"
+            pTooltip="Déconnexion"
+            tooltipPosition="right"
+            aria-label="Se déconnecter"
+          >
+            <lucide-icon [img]="icons.logout" [size]="15" aria-hidden="true" />
+          </button>
+        }
+      </div>
+    }
+  </aside>
+
+  <!-- Mobile sticky header -->
+  <header class="mobile-bar">
+    <button
+      type="button"
+      class="icon-btn"
+      (click)="mobileDrawer.set(true)"
+      aria-label="Ouvrir le menu"
+    >
+      <lucide-icon [img]="icons.menu" [size]="18" aria-hidden="true" />
+    </button>
+    <span class="brand brand-name"><span class="burst" aria-hidden="true"></span>CryoTrace</span>
+    <div class="mobile-actions">
+      <button
+        type="button"
+        class="icon-btn"
+        (click)="theme.toggle()"
+        [attr.aria-label]="theme.isDark() ? 'Passer en mode clair' : 'Passer en mode sombre'"
+      >
+        <lucide-icon
+          [img]="theme.isDark() ? icons.sun : icons.moon"
+          [size]="17"
+          aria-hidden="true"
+        />
+      </button>
+      <button type="button" class="icon-btn" (click)="openCommandPalette()" aria-label="Rechercher">
+        <lucide-icon [img]="icons.search" [size]="17" aria-hidden="true" />
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile PrimeNG Drawer -->
+  <p-drawer [(visible)]="mobileDrawerVisible" header="CryoTrace" [style]="{ width: '280px' }">
+    <div class="drawer-content">
+      <nav class="nav-list" aria-label="Navigation mobile">
+        @for (item of mainItems; track item.route) {
+          @if (item.visible()) {
+            <a
+              [routerLink]="item.route"
+              routerLinkActive="active"
+              class="nav-item"
+              (click)="mobileDrawer.set(false)"
+            >
+              <lucide-icon [img]="item.icon" [size]="16" aria-hidden="true" />
+              <span class="nav-label">{{ item.label }}</span>
+              @if (item.badge && item.badge() > 0) {
+                <span class="nav-badge tabular">{{ item.badge() }}</span>
+              }
+            </a>
+          }
+        }
+        @if (auth.isAdmin()) {
+          <a
+            routerLink="/admin"
+            routerLinkActive="active"
+            class="nav-item"
+            (click)="mobileDrawer.set(false)"
+          >
+            <lucide-icon [img]="icons.settings" [size]="16" aria-hidden="true" />
+            <span class="nav-label">Administration</span>
+          </a>
+        }
+      </nav>
+
+      @if (auth.user(); as user) {
+        <div class="drawer-footer">
+          <div class="profile-meta">
+            <div class="profile-name">{{ user.full_name }}</div>
+            <div class="profile-role">{{ user.role_display }}</div>
+          </div>
+          <p-button
+            label="Déconnexion"
+            severity="secondary"
+            size="small"
+            [outlined]="true"
+            (onClick)="mobileDrawer.set(false); auth.logout()"
+          />
+        </div>
+      }
+    </div>
+  </p-drawer>
+
+  <!-- Command Palette Dialog (Cmd/Ctrl+K) with full keyboard navigation -->
+  <p-dialog
+    [(visible)]="cmdOpen"
+    [modal]="true"
+    [dismissableMask]="true"
+    [closable]="false"
+    [showHeader]="false"
+    ariaLabel="Commandes"
+    [draggable]="false"
+    (onShow)="focusCmdInput()"
+    [style]="{ width: '92vw', maxWidth: '480px' }"
+    [contentStyle]="{ padding: '12px' }"
+  >
+    <div class="cmd-search-row">
+      <lucide-icon [img]="icons.search" [size]="16" class="cmd-icon" aria-hidden="true" />
+      <input
+        #cmdInput
+        pInputText
+        type="text"
+        class="cmd-input"
+        [ngModel]="cmdQuery()"
+        (ngModelChange)="cmdQuery.set($event); activeCmdIndex.set(0)"
+        (keydown)="onCmdKeyDown($event)"
+        placeholder="Aller vers une page ou une action..."
+        aria-label="Rechercher une commande"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="cmd-listbox"
+      />
+      <kbd class="cmd-esc">ESC</kbd>
+    </div>
+    <div id="cmd-listbox" role="listbox" class="cmd-results">
+      @for (entry of filteredCommands(); track entry.label; let idx = $index) {
+        <button
+          type="button"
+          role="option"
+          [attr.aria-selected]="activeCmdIndex() === idx"
+          class="cmd-item"
+          [class.selected]="activeCmdIndex() === idx"
+          (mouseenter)="activeCmdIndex.set(idx)"
+          (click)="runCommand(entry)"
+        >
+          <lucide-icon [img]="entry.icon" [size]="15" aria-hidden="true" />
+          <span>{{ entry.label }}</span>
+          <span class="cmd-hint">{{ entry.hint }}</span>
+        </button>
+      } @empty {
+        <div class="cmd-empty">Aucun résultat pour « {{ cmdQuery() }} ».</div>
+      }
+    </div>
+  </p-dialog>
+
+  <!-- Main workspace -->
+  <main class="main-canvas">
+    <div class="canvas-inner">
+      <router-outlet />
+    </div>
+  </main>
+</div>

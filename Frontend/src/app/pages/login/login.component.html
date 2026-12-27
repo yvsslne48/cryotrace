@@ -1,0 +1,111 @@
+<main class="login-shell">
+  <section class="poster" aria-label="CryoTrace">
+    <div class="wordmark"><span class="burst" aria-hidden="true"></span>CryoTrace</div>
+    <div class="headline" aria-live="polite">
+      <span>{{ slides[slide()].line }}</span>
+      <em class="editorial">{{ slides[slide()].emphasis }}</em>
+    </div>
+    <div class="poster-nav">
+      <button type="button" (click)="nextSlide()" aria-label="Fonctionnalité suivante">
+        <span class="next"
+          ><lucide-icon [img]="icons.arrow" [size]="26" [strokeWidth]="1.5"
+        /></span>
+        {{ slides[slide()].label }}
+      </button>
+      <div class="indices">
+        @for (item of slides; track item.label; let i = $index) {
+          <button
+            type="button"
+            [attr.aria-label]="item.label"
+            [attr.aria-pressed]="i === slide()"
+            (click)="slide.set(i)"
+          ></button>
+        }
+      </div>
+    </div>
+  </section>
+
+  <button
+    type="button"
+    class="theme-switch"
+    (click)="theme.toggle()"
+    [attr.aria-label]="theme.isDark() ? 'Passer en mode clair' : 'Passer en mode sombre'"
+  >
+    <lucide-icon
+      [img]="icons.sun"
+      [class.current]="!theme.isDark()"
+      [size]="16"
+      aria-hidden="true"
+    />
+    <lucide-icon
+      [img]="icons.moon"
+      [class.current]="theme.isDark()"
+      [size]="16"
+      aria-hidden="true"
+    />
+  </button>
+
+  <section class="login-card page-enter" aria-labelledby="login-title">
+    <h1 id="login-title">Connexion<span>.</span></h1>
+    <p>Accédez à votre espace de supervision.</p>
+
+    <form (ngSubmit)="submit()" novalidate class="login-form">
+      @if (error()) {
+        <p-message severity="error" [text]="error()" />
+      }
+      <div class="obs-form-field">
+        <label for="username">Nom d’utilisateur</label>
+        <div class="field">
+          <lucide-icon [img]="icons.user" [size]="18" aria-hidden="true" />
+          <input
+            pInputText
+            id="username"
+            name="username"
+            type="text"
+            [(ngModel)]="username"
+            autocomplete="username"
+            placeholder="Votre nom d’utilisateur"
+            required
+          />
+        </div>
+      </div>
+      <div class="obs-form-field">
+        <label for="password">Mot de passe</label>
+        <div class="field">
+          <lucide-icon [img]="icons.lock" [size]="18" aria-hidden="true" />
+          <p-password
+            inputId="password"
+            name="password"
+            [(ngModel)]="password"
+            [feedback]="false"
+            [toggleMask]="true"
+            placeholder="Votre mot de passe"
+            autocomplete="current-password"
+          />
+        </div>
+      </div>
+      <button class="submit" type="submit" [disabled]="loading()" [attr.aria-busy]="loading()">
+        {{ loading() ? 'Connexion en cours…' : 'Se connecter' }}
+        <lucide-icon [img]="icons.arrow" [size]="21" aria-hidden="true" />
+      </button>
+    </form>
+
+    <div class="separator">Comptes de démonstration</div>
+    <div class="demo-chips">
+      @for (acc of demoAccounts; track acc.user) {
+        <button
+          type="button"
+          class="demo-chip"
+          (click)="fill(acc.user, acc.pass)"
+          [class.picked]="username === acc.user && password === acc.pass"
+          [attr.aria-label]="'Préremplir les identifiants du compte ' + acc.label"
+          [disabled]="loading()"
+        >
+          <lucide-icon [img]="acc.icon" [size]="17" aria-hidden="true" />
+          {{ acc.label }}
+          <lucide-icon class="diagonal" [img]="icons.diagonal" [size]="16" aria-hidden="true" />
+        </button>
+      }
+    </div>
+  </section>
+</main>

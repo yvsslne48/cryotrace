@@ -1,0 +1,14 @@
+<div class="obs-card forbidden-card page-enter">
+  <span class="forbidden-icon" aria-hidden="true">
+    <lucide-icon [img]="shieldIcon" [size]="24" />
+  </span>
+  <div class="code">403</div>
+  <h1>Accès <em class="editorial">refusé</em></h1>
+  <p>
+    Votre compte ne dispose pas des droits nécessaires pour ouvrir cette page. Contactez un
+    administrateur si vous devez modifier vos permissions.
+  </p>
+  <a [routerLink]="backRoute()">
+    <p-button [label]="backLabel()" />
+  </a>
+</div>
