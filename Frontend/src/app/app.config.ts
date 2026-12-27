@@ -8,7 +8,7 @@ import {
   provideZoneChangeDetection,
 } from '@angular/core';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideRouter, withComponentInputBinding, withViewTransitions } from '@angular/router';
 import { definePreset } from '@primeuix/themes';
 import Aura from '@primeuix/themes/aura';
 import { ConfirmationService, MessageService } from 'primeng/api';
@@ -35,6 +35,34 @@ const ObsidianPreset = definePreset(Aura, {
       950: '#09090b',
     },
     colorScheme: {
+      light: {
+        surface: {
+          0: '#ffffff',
+          50: '#fafafa',
+          100: '#f4f4f5',
+          200: '#e4e4e7',
+          300: '#d4d4d8',
+          400: '#a1a1aa',
+          500: '#71717a',
+          600: '#52525b',
+          700: '#3f3f46',
+          800: '#27272a',
+          900: '#18181b',
+          950: '#09090b',
+        },
+        primary: {
+          color: '#09090b',
+          contrastColor: '#fafafa',
+          hoverColor: '#27272a',
+          activeColor: '#3f3f46',
+        },
+        highlight: {
+          background: 'rgba(9, 9, 11, 0.06)',
+          focusBackground: 'rgba(9, 9, 11, 0.10)',
+          color: '#09090b',
+          focusColor: '#09090b',
+        },
+      },
       dark: {
         surface: {
           0: '#ffffff',
@@ -71,7 +99,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZoneChangeDetection({ eventCoalescing: true }),
-    provideRouter(routes, withComponentInputBinding()),
+    provideRouter(routes, withComponentInputBinding(), withViewTransitions()),
     provideHttpClient(withInterceptors([authInterceptor])),
     provideAnimationsAsync(),
     providePrimeNG({

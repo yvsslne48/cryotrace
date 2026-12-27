@@ -53,8 +53,8 @@ export class ApiService {
     return this.http.post<Incident>(`/api/incidents/${id}/ack/`, { message });
   }
 
-  postIncidentMessage(id: number, contenu: string): Observable<IncidentMessage> {
-    return this.http.post<IncidentMessage>(`/api/incidents/${id}/messages/`, { contenu });
+  postIncidentMessage(id: number, contenu: string): Observable<IncidentMessage & { incident?: Incident }> {
+    return this.http.post<IncidentMessage & { incident?: Incident }>(`/api/incidents/${id}/messages/`, { contenu });
   }
 
   closeIncident(id: number, note = ''): Observable<Incident> {

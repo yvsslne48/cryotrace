@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 
-import { adminGuard, authGuard, guestGuard } from './core/auth.guard';
+import { adminGuard, authGuard, employeeGuard, guestGuard, homeRedirectGuard } from './core/auth.guard';
 import { LayoutComponent } from './layout/layout.component';
 
 export const routes: Routes = [
@@ -14,9 +14,10 @@ export const routes: Routes = [
     component: LayoutComponent,
     canActivate: [authGuard],
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      { path: '', pathMatch: 'full', canActivate: [homeRedirectGuard], children: [] },
       {
         path: 'dashboard',
+        canActivate: [employeeGuard],
         loadComponent: () =>
           import('./pages/dashboard/dashboard.component').then((m) => m.DashboardComponent),
       },
@@ -33,9 +34,14 @@ export const routes: Routes = [
           ),
       },
       {
-        path: 'history',
+        path: 'archivage',
         loadComponent: () =>
           import('./pages/history/history.component').then((m) => m.HistoryComponent),
+      },
+      {
+        path: 'history',
+        redirectTo: 'archivage',
+        pathMatch: 'full',
       },
       {
         path: 'admin',
@@ -50,5 +56,5 @@ export const routes: Routes = [
       },
     ],
   },
-  { path: '**', redirectTo: 'dashboard' },
+  { path: '**', redirectTo: '' },
 ];

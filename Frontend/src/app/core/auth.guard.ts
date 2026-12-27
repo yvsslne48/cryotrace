@@ -18,8 +18,35 @@ export const adminGuard: CanActivateFn = () => {
   return auth.isAdmin() ? true : router.createUrlTree(['/forbidden']);
 };
 
+/** Empêche un compte administrateur pur d'ouvrir le tableau de bord des mesures. */
+export const employeeGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (!auth.isAuthenticated()) {
+    return router.createUrlTree(['/login']);
+  }
+  if (auth.isAdmin() && !auth.hasOperatorProfile()) {
+    return router.createUrlTree(['/admin']);
+  }
+  return true;
+};
+
+export const homeRedirectGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (!auth.isAuthenticated()) {
+    return router.createUrlTree(['/login']);
+  }
+  return auth.isAdmin() && !auth.hasOperatorProfile()
+    ? router.createUrlTree(['/admin'])
+    : router.createUrlTree(['/dashboard']);
+};
+
 export const guestGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  return auth.isAuthenticated() ? router.createUrlTree(['/dashboard']) : true;
+  if (!auth.isAuthenticated()) return true;
+  return auth.isAdmin() && !auth.hasOperatorProfile()
+    ? router.createUrlTree(['/admin'])
+    : router.createUrlTree(['/dashboard']);
 };

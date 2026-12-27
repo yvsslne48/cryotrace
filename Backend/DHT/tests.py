@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from .models import Configuration, Dht11, Incident, MessageIncident, Operateur
+from .models import AlerteEnvoyee, Configuration, Dht11, Incident, MessageIncident, Operateur
 from .mqtt_client import mqtt_topic_to_routing_key, process_mqtt_payload, publish_led_command
 
 User = get_user_model()
@@ -169,7 +169,105 @@ class ColdChainTestCase(TestCase):
         self.assertEqual(inc.message2, 'Suivi manager')
         self.assertEqual(inc.message3, 'Vu direction')
         self.assertTrue(inc.en_cours)
-        self.assertEqual(MessageIncident.objects.filter(incident=inc, est_ack=True).count(), 3)
+        # Un ACK seul ne crée PAS de message dans la discussion
+        self.assertEqual(MessageIncident.objects.filter(incident=inc).count(), 0)
+
+    def test_message_auto_acks_without_overwriting_existing_ack(self):
+        self.post_temp(10.0)
+        inc = Incident.objects.get()
+
+        # TECH envoie un message -> ACK automatique (ack1 = True)
+        self.auth_as(self.tech_user)
+        r1 = self.client.post(f'/api/incidents/{inc.id}/messages/', {'contenu': 'Je vérifie le frigo'}, format='json')
+        self.assertEqual(r1.status_code, 201)
+        self.assertTrue(r1.json()['est_ack'])
+        self.assertTrue(r1.json()['incident']['ack1'])
+        inc.refresh_from_db()
+        self.assertTrue(inc.ack1)
+        self.assertEqual(inc.ack1_by, 'Yassine')
+        self.assertIsNotNone(inc.ack1_at)
+        self.assertEqual(inc.message1, 'Je vérifie le frigo')
+
+        # Second message TECH -> n'écrase pas message1 et est_ack=False
+        r2 = self.client.post(f'/api/incidents/{inc.id}/messages/', {'contenu': 'Joint remplacé'}, format='json')
+        self.assertEqual(r2.status_code, 201)
+        self.assertFalse(r2.json()['est_ack'])
+        inc.refresh_from_db()
+        self.assertEqual(inc.message1, 'Je vérifie le frigo')
+
+        # MANAGER fait un ACK seul -> aucun message créé
+        self.auth_as(self.mgr_user)
+        self.assertEqual(
+            self.client.post(f'/api/incidents/{inc.id}/ack/', {'message': 'Vu manager'}, format='json').status_code,
+            200,
+        )
+        inc.refresh_from_db()
+        mgr_ack_at = inc.ack2_at
+        self.assertEqual(MessageIncident.objects.filter(incident=inc).count(), 2)
+
+        # MANAGER envoie ensuite un message -> ack2_at inchangé
+        r3 = self.client.post(f'/api/incidents/{inc.id}/messages/', {'contenu': 'Merci Yassine'}, format='json')
+        self.assertEqual(r3.status_code, 201)
+        self.assertFalse(r3.json()['est_ack'])
+        inc.refresh_from_db()
+        self.assertEqual(inc.ack2_at, mgr_ack_at)
+        self.assertEqual(inc.message2, 'Vu manager')
+
+    def test_escalation_counter_1_4_7(self):
+        for expected_count in range(1, 9):
+            self.post_temp(10.0)
+            inc = Incident.objects.filter(en_cours=True).get()
+            self.assertEqual(inc.compteur, expected_count)
+            roles = list(
+                AlerteEnvoyee.objects.filter(incident=inc, compteur=expected_count)
+                .values_list('role', flat=True)
+            )
+            if expected_count < 4:
+                self.assertEqual(set(roles), {'TECH'})
+            elif expected_count < 7:
+                self.assertEqual(set(roles), {'TECH', 'MANAGER'})
+            else:
+                self.assertEqual(set(roles), {'TECH', 'MANAGER', 'CEO'})
+
+        # Retour à la normale -> clôture sans nouvelle alerte
+        total_alerts = AlerteEnvoyee.objects.count()
+        self.post_temp(5.0)
+        self.assertEqual(Incident.objects.filter(en_cours=True).count(), 0)
+        self.assertEqual(AlerteEnvoyee.objects.count(), total_alerts)
+
+    def test_admin_cannot_access_dashboard_or_measures(self):
+        self.auth_as(self.admin)
+        self.assertEqual(self.client.get('/api/dashboard/').status_code, 403)
+        self.assertEqual(self.client.get('/api/get').status_code, 403)
+        self.assertEqual(self.client.get('/api/latest/').status_code, 403)
+        self.assertEqual(self.client.get('/api/prediction/').status_code, 403)
+        # Admin conserve l'accès à l'administration
+        self.assertEqual(self.client.get('/api/admin/users/').status_code, 200)
+        self.assertEqual(self.client.get('/api/admin/config/').status_code, 200)
+
+    def test_incident_gravity_10_hours(self):
+        now = timezone.now()
+        short_inc = Incident.objects.create(
+            debut=now - timedelta(hours=9, minutes=59),
+            fin=now,
+            en_cours=False,
+            duree=timedelta(hours=9, minutes=59),
+            temperature_min=9.0,
+            temperature_max=10.0,
+        )
+        long_inc = Incident.objects.create(
+            debut=now - timedelta(hours=10, minutes=1),
+            fin=now,
+            en_cours=False,
+            duree=timedelta(hours=10, minutes=1),
+            temperature_min=9.0,
+            temperature_max=12.0,
+        )
+        self.auth_as(self.tech_user)
+        r_short = self.client.get(f'/api/incidents/{short_inc.id}/').json()
+        r_long = self.client.get(f'/api/incidents/{long_inc.id}/').json()
+        self.assertFalse(r_short['est_grave'])
+        self.assertTrue(r_long['est_grave'])
 
     def test_messages_and_manual_close(self):
         self.post_temp(12.0)

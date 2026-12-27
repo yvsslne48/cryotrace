@@ -1,22 +1,33 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { LucideAngularModule, Moon, Sun } from 'lucide-angular';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { PasswordModule } from 'primeng/password';
 
 import { AuthService } from '../../core/auth.service';
+import { ThemeService } from '../../core/theme.service';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [FormsModule, InputTextModule, PasswordModule, ButtonModule, MessageModule],
+  imports: [FormsModule, LucideAngularModule, InputTextModule, PasswordModule, ButtonModule, MessageModule],
   template: `
     <div class="login-shell">
-      <div class="login-card">
+      <button
+        type="button"
+        class="theme-fab"
+        (click)="theme.toggle()"
+        [attr.aria-label]="theme.isDark() ? 'Passer en mode clair' : 'Passer en mode sombre'">
+        <lucide-icon [img]="theme.isDark() ? icons.sun : icons.moon" [size]="15" aria-hidden="true" />
+        <span>{{ theme.isDark() ? 'Mode clair' : 'Mode sombre' }}</span>
+      </button>
+
+      <div class="login-card page-enter">
         <div class="brand-row">
-          <svg viewBox="0 0 20 20" width="24" height="24" fill="#fafafa" aria-hidden="true">
+          <svg viewBox="0 0 20 20" width="24" height="24" fill="currentColor" aria-hidden="true">
             <rect x="2" y="2" width="5" height="5" rx="1"/>
             <rect x="9" y="2" width="5" height="5" rx="1" opacity="0.45"/>
             <rect x="9" y="9" width="5" height="5" rx="1"/>
@@ -85,19 +96,47 @@ import { AuthService } from '../../core/auth.service';
   styles: [`
     .login-shell {
       min-height: 100vh;
-      background: var(--bg-shell);
+      background:
+        radial-gradient(600px circle at 50% 0%, var(--bg-elevated) 0%, transparent 70%),
+        var(--bg-shell);
       display: grid;
       place-items: center;
       padding: 20px;
+      position: relative;
+    }
+
+    .theme-fab {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: var(--shadow-card);
+      transition: border-color 140ms ease, color 140ms ease;
+    }
+
+    .theme-fab:hover {
+      border-color: var(--border-hover);
+      color: var(--text-primary);
     }
 
     .login-card {
       width: 100%;
-      max-width: 400px;
+      max-width: 408px;
       background: var(--bg-card);
       border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 32px 28px;
+      box-shadow: var(--shadow-hover);
       display: flex;
       flex-direction: column;
       gap: 20px;
@@ -107,13 +146,13 @@ import { AuthService } from '../../core/auth.service';
       display: flex;
       align-items: center;
       gap: 12px;
+      color: var(--text-primary);
     }
 
     .brand-row h1 {
-      font-size: 19px;
+      font-size: 20px;
       font-weight: 600;
-      letter-spacing: -0.02em;
-      color: var(--text-primary);
+      letter-spacing: -0.025em;
     }
 
     .brand-row p {
@@ -161,15 +200,15 @@ import { AuthService } from '../../core/auth.service';
 
     .demo-chip {
       border: 1px solid var(--border-subtle);
-      background: #101013;
+      background: var(--bg-subtle);
       border-radius: 8px;
-      padding: 8px 10px;
+      padding: 9px 11px;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
       gap: 2px;
       cursor: pointer;
-      transition: border-color 0.12s ease, background-color 0.12s ease;
+      transition: border-color 140ms ease, background-color 140ms ease, transform 100ms ease;
     }
 
     .demo-chip:hover {
@@ -177,21 +216,18 @@ import { AuthService } from '../../core/auth.service';
       background: var(--bg-elevated);
     }
 
-    .chip-role {
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--text-primary);
-    }
+    .demo-chip:active { transform: scale(0.98); }
 
-    .chip-user {
-      font-size: 11px;
-      color: var(--text-muted);
-    }
+    .chip-role { font-size: 12.5px; font-weight: 500; color: var(--text-primary); }
+    .chip-user { font-size: 11.5px; color: var(--text-muted); }
   `],
 })
 export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  readonly theme = inject(ThemeService);
+
+  readonly icons = { sun: Sun, moon: Moon };
 
   username = '';
   password = '';
@@ -221,7 +257,8 @@ export class LoginComponent {
     this.auth.login(this.username.trim(), this.password).subscribe({
       next: () => {
         this.loading.set(false);
-        this.router.navigate(['/dashboard']);
+        const dest = this.auth.isAdmin() && !this.auth.hasOperatorProfile() ? '/admin' : '/dashboard';
+        void this.router.navigate([dest]);
       },
       error: (err) => {
         this.loading.set(false);

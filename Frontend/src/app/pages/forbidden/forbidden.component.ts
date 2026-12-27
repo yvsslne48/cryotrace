@@ -1,25 +1,27 @@
-import { Component } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideAngularModule, ShieldAlert } from 'lucide-angular';
 import { ButtonModule } from 'primeng/button';
+
+import { AuthService } from '../../core/auth.service';
 
 @Component({
   selector: 'app-forbidden',
   standalone: true,
   imports: [RouterLink, LucideAngularModule, ButtonModule],
   template: `
-    <div class="obs-card forbidden-card">
-      <span class="forbidden-icon">
+    <div class="obs-card forbidden-card page-enter">
+      <span class="forbidden-icon" aria-hidden="true">
         <lucide-icon [img]="shieldIcon" [size]="24" />
       </span>
       <div class="code mono">403</div>
       <h1>Accès refusé</h1>
       <p>
-        Votre compte ne dispose pas des droits d'administration nécessaires pour ouvrir cette page.
-        Contactez un administrateur si vous devez gérer les comptes ou les seuils d'alerte.
+        Votre compte ne dispose pas des droits nécessaires pour ouvrir cette page.
+        Contactez un administrateur si vous devez modifier vos permissions.
       </p>
-      <a routerLink="/dashboard">
-        <p-button label="Retour au tableau de bord" severity="secondary" [outlined]="true" />
+      <a [routerLink]="backRoute()">
+        <p-button [label]="backLabel()" severity="secondary" [outlined]="true" />
       </a>
     </div>
   `,
@@ -43,23 +45,16 @@ import { ButtonModule } from 'primeng/button';
       display: grid;
       place-items: center;
     }
-    .code {
-      font-size: 30px;
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-    h1 {
-      font-size: 18px;
-      font-weight: 600;
-    }
-    p {
-      font-size: 13.5px;
-      color: var(--text-muted);
-      max-width: 40ch;
-      margin-bottom: 6px;
-    }
+    .code { font-size: 32px; font-weight: 600; color: var(--text-primary); }
+    h1 { font-size: 18px; font-weight: 600; }
+    p { font-size: 13.5px; color: var(--text-muted); max-width: 40ch; margin-bottom: 6px; }
   `],
 })
 export class ForbiddenComponent {
+  private readonly auth = inject(AuthService);
   readonly shieldIcon = ShieldAlert;
+
+  readonly isAdminOnly = computed(() => this.auth.isAdmin() && !this.auth.hasOperatorProfile());
+  readonly backRoute = computed(() => (this.isAdminOnly() ? '/admin' : '/dashboard'));
+  readonly backLabel = computed(() => (this.isAdminOnly() ? "Retour à l'administration" : 'Retour au tableau de bord'));
 }

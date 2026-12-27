@@ -70,6 +70,7 @@ class Incident(models.Model):
     en_cours = models.BooleanField(default=True)
     temperature_min = models.FloatField()
     temperature_max = models.FloatField()
+    compteur = models.PositiveIntegerField(default=1)
 
     ack1 = models.BooleanField(default=False)
     ack2 = models.BooleanField(default=False)
@@ -102,7 +103,25 @@ class Incident(models.Model):
 
     def __str__(self):
         etat = 'En cours' if self.en_cours else 'Clôturé'
-        return f"Incident #{self.pk} [{etat}] ({self.temperature_min}..{self.temperature_max} °C)"
+        return f"Incident #{self.pk} [{etat}] (c={self.compteur}, {self.temperature_min}..{self.temperature_max} °C)"
+
+
+class AlerteEnvoyee(models.Model):
+    incident = models.ForeignKey(
+        Incident,
+        on_delete=models.CASCADE,
+        related_name='alertes',
+    )
+    compteur = models.PositiveIntegerField()
+    role = models.CharField(max_length=10, choices=Operateur.Role.choices)
+    temperature = models.FloatField()
+    envoye_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-envoye_le', '-id']
+
+    def __str__(self):
+        return f"Alerte #{self.incident_id} c={self.compteur} -> {self.role} ({self.temperature} °C)"
 
 
 class MessageIncident(models.Model):

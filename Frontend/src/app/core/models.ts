@@ -50,6 +50,14 @@ export interface IncidentMessage {
   cree_le: string;
 }
 
+export interface IncidentAlert {
+  id: number;
+  compteur: number;
+  role: 'TECH' | 'MANAGER' | 'CEO';
+  temperature: number;
+  envoye_le: string;
+}
+
 export interface Incident {
   id: number;
   debut: string;
@@ -57,6 +65,10 @@ export interface Incident {
   en_cours: boolean;
   temperature_min: number;
   temperature_max: number;
+  compteur: number;
+  niveau_alerte: number;
+  roles_alertes: string[];
+  est_grave: boolean;
   ack1: boolean;
   ack2: boolean;
   ack3: boolean;
@@ -77,6 +89,7 @@ export interface Incident {
   user_has_acked: boolean;
   user_can_ack: boolean;
   messages?: IncidentMessage[];
+  alertes?: IncidentAlert[];
 }
 
 export interface PredictionPoint {
@@ -109,6 +122,8 @@ export interface DashboardStats {
   temp_min: number | null;
   temp_max: number | null;
   temp_avg: number | null;
+  hum_min: number | null;
+  hum_max: number | null;
   hum_avg: number | null;
   count: number;
   total_readings: number;

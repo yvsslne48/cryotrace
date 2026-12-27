@@ -1,13 +1,18 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Configuration, Dht11, Incident, MessageIncident, Operateur
+from .models import AlerteEnvoyee, Configuration, Dht11, Incident, MessageIncident, Operateur
+from .services import niveau_alerte, roles_a_alerter
 
 User = get_user_model()
 
 # Accepte à la fois le format TP (temp/hum) et le format ESP8266 (temperature_c/humidity_pct)
 NOMS_DU_CAPTEUR = {'temperature_c': 'temp', 'humidity_pct': 'hum'}
 ROLE_TO_NUM = {'TECH': 1, 'MANAGER': 2, 'CEO': 3}
+GRAVE_THRESHOLD_SECONDS = 10 * 3600  # > 10 heures => grave (point rouge)
 
 
 def format_duree(delta):
@@ -23,6 +28,14 @@ def format_duree(delta):
     if minutes > 0:
         return f"{minutes} min {secondes:02d} s"
     return f"{secondes} s"
+
+
+def _duree_effective(obj: Incident) -> timedelta:
+    if obj.duree is not None:
+        return obj.duree
+    end = obj.fin or timezone.now()
+    delta = end - obj.debut
+    return delta if delta.total_seconds() >= 0 else timedelta(0)
 
 
 class DHT11serialize(serializers.ModelSerializer):
@@ -61,6 +74,12 @@ class ConfigurationSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class AlerteEnvoyeeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AlerteEnvoyee
+        fields = ['id', 'compteur', 'role', 'temperature', 'envoye_le']
+
+
 class MessageIncidentSerializer(serializers.ModelSerializer):
     class Meta:
         model = MessageIncident
@@ -71,6 +90,9 @@ class MessageIncidentSerializer(serializers.ModelSerializer):
 class IncidentSerializer(serializers.ModelSerializer):
     duree_secondes = serializers.SerializerMethodField()
     duree_affichage = serializers.SerializerMethodField()
+    est_grave = serializers.SerializerMethodField()
+    niveau_alerte = serializers.SerializerMethodField()
+    roles_alertes = serializers.SerializerMethodField()
     messages_count = serializers.SerializerMethodField()
     user_has_acked = serializers.SerializerMethodField()
     user_can_ack = serializers.SerializerMethodField()
@@ -84,6 +106,10 @@ class IncidentSerializer(serializers.ModelSerializer):
             'en_cours',
             'temperature_min',
             'temperature_max',
+            'compteur',
+            'niveau_alerte',
+            'roles_alertes',
+            'est_grave',
             'ack1', 'ack2', 'ack3',
             'ack1_at', 'ack2_at', 'ack3_at',
             'ack1_by', 'ack2_by', 'ack3_by',
@@ -101,10 +127,19 @@ class IncidentSerializer(serializers.ModelSerializer):
         return self.context.get('profil')
 
     def get_duree_secondes(self, obj):
-        return obj.duree.total_seconds() if obj.duree is not None else None
+        return _duree_effective(obj).total_seconds()
 
     def get_duree_affichage(self, obj):
-        return format_duree(obj.duree) if obj.duree is not None else 'Non terminée'
+        return format_duree(_duree_effective(obj))
+
+    def get_est_grave(self, obj):
+        return _duree_effective(obj).total_seconds() > GRAVE_THRESHOLD_SECONDS
+
+    def get_niveau_alerte(self, obj):
+        return niveau_alerte(obj.compteur or 1)
+
+    def get_roles_alertes(self, obj):
+        return [str(r) for r in roles_a_alerter(obj.compteur or 1)]
 
     def get_messages_count(self, obj):
         if hasattr(obj, 'nb_messages'):
@@ -126,9 +161,10 @@ class IncidentSerializer(serializers.ModelSerializer):
 
 class IncidentDetailSerializer(IncidentSerializer):
     messages = MessageIncidentSerializer(many=True, read_only=True)
+    alertes = AlerteEnvoyeeSerializer(many=True, read_only=True)
 
     class Meta(IncidentSerializer.Meta):
-        fields = IncidentSerializer.Meta.fields + ['messages']
+        fields = IncidentSerializer.Meta.fields + ['messages', 'alertes']
 
 
 def serialize_user(user):

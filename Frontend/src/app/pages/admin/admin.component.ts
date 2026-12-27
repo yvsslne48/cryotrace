@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { LucideAngularModule, Trash2, UserPlus } from 'lucide-angular';
+import { AlertTriangle, LucideAngularModule, Trash2, UserPlus } from 'lucide-angular';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
@@ -9,6 +9,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { PasswordModule } from 'primeng/password';
 import { SelectModule } from 'primeng/select';
+import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
@@ -30,6 +31,7 @@ import { CreateUserPayload, UserProfile } from '../../core/models';
     InputTextModule,
     PasswordModule,
     SelectModule,
+    SkeletonModule,
     TableModule,
     TagModule,
     ToggleSwitchModule,
@@ -43,107 +45,134 @@ import { CreateUserPayload, UserProfile } from '../../core/models';
         </p>
       </div>
       <p-button label="Créer un compte" size="small" (onClick)="openCreateDialog()">
-        <lucide-icon [img]="icons.userPlus" [size]="14" />
+        <ng-template #icon>
+          <lucide-icon [img]="icons.userPlus" [size]="14" aria-hidden="true" />
+        </ng-template>
       </p-button>
     </div>
 
-    <!-- Seuils d'alerte -->
-    <section class="obs-card" style="margin-bottom: 16px;">
-      <div class="obs-card-head">
-        <div>
-          <h2 class="obs-card-title">Seuils d'alerte</h2>
-          <p class="obs-card-subtitle">Toute mesure hors plage ouvre automatiquement un incident.</p>
-        </div>
-        @if (configUpdated()) {
-          <span class="mono muted">Mis à jour : {{ configUpdated() | date:'dd/MM/yy HH:mm' }}</span>
+    @if (loading()) {
+      <div class="obs-card" style="padding: 20px; margin-bottom: 16px;">
+        <p-skeleton width="140px" height="16px" />
+        <div style="margin-top: 14px;"><p-skeleton width="100%" height="40px" borderRadius="6px" /></div>
+      </div>
+      <div class="obs-card" style="padding: 20px; display: flex; flex-direction: column; gap: 12px;">
+        @for (r of [1, 2, 3]; track r) {
+          <p-skeleton width="100%" height="36px" borderRadius="6px" />
         }
       </div>
-      <div class="obs-card-body">
-        <form (ngSubmit)="saveConfig()" class="config-row">
-          <div class="obs-form-field">
-            <label for="seuil-min">Seuil minimal (°C)</label>
-            <p-inputnumber
-              inputId="seuil-min"
-              name="seuilMin"
-              [(ngModel)]="seuilMin"
-              mode="decimal"
-              [minFractionDigits]="1"
-              [maxFractionDigits]="1" />
-          </div>
-          <div class="obs-form-field">
-            <label for="seuil-max">Seuil maximal (°C)</label>
-            <p-inputnumber
-              inputId="seuil-max"
-              name="seuilMax"
-              [(ngModel)]="seuilMax"
-              mode="decimal"
-              [minFractionDigits]="1"
-              [maxFractionDigits]="1" />
-          </div>
-          <div class="obs-form-field">
-            <label for="intervalle">Intervalle capteur (min)</label>
-            <p-inputnumber
-              inputId="intervalle"
-              name="intervalle"
-              [(ngModel)]="intervalle"
-              [min]="1" />
-          </div>
-          <p-button
-            type="submit"
-            label="Enregistrer"
-            [loading]="savingConfig()" />
-        </form>
+    } @else if (loadError()) {
+      <div class="obs-card obs-error-card page-enter">
+        <lucide-icon [img]="icons.alert" [size]="26" style="color: var(--accent-crimson);" aria-hidden="true" />
+        <strong>Impossible de charger l'administration</strong>
+        <p>{{ loadError() }}</p>
+        <p-button label="Réessayer" severity="secondary" size="small" [outlined]="true" (onClick)="loadAll()" />
       </div>
-    </section>
-
-    <!-- Comptes utilisateurs -->
-    <section class="obs-card table-card">
-      <div class="obs-card-head">
-        <div>
-          <h2 class="obs-card-title">Comptes utilisateurs</h2>
-          <p class="obs-card-subtitle">{{ users().length }} compte(s) actif(s)</p>
+    } @else {
+      <!-- Seuils d'alerte -->
+      <section class="obs-card page-enter stagger-1" style="margin-bottom: 16px;">
+        <div class="obs-card-head">
+          <div>
+            <h2 class="obs-card-title">Seuils d'alerte</h2>
+            <p class="obs-card-subtitle">Toute mesure hors plage ouvre automatiquement un incident.</p>
+          </div>
+          @if (configUpdated()) {
+            <span class="mono muted">Mis à jour : {{ configUpdated() | date:'dd/MM/yy HH:mm' }}</span>
+          }
         </div>
-      </div>
-      <p-table [value]="users()" responsiveLayout="scroll">
-        <ng-template #header>
-          <tr>
-            <th>Utilisateur</th>
-            <th>Nom complet</th>
-            <th>E-mail</th>
-            <th>Rôle</th>
-            <th>Téléphone</th>
-            <th></th>
-          </tr>
-        </ng-template>
-        <ng-template #body let-u>
-          <tr>
-            <td class="mono">{{ u.username }}</td>
-            <td>{{ u.full_name }}</td>
-            <td class="muted">{{ u.email || '—' }}</td>
-            <td>
-              <p-tag
-                [value]="u.role_display"
-                [severity]="u.is_staff ? 'contrast' : (u.has_operateur_profile ? 'info' : 'secondary')" />
-            </td>
-            <td class="mono muted">{{ u.telephone || '—' }}</td>
-            <td>
-              @if (u.id !== auth.user()?.id) {
-                <p-button
-                  label="Supprimer"
-                  severity="danger"
-                  size="small"
-                  [outlined]="true"
-                  (onClick)="confirmDelete(u)">
-                  <lucide-icon [img]="icons.trash" [size]="13" />
-                </p-button>
-              } @else {
-                <span class="muted">Session actuelle</span>
-              }
-            </td>
-          </tr>
-        </ng-template>
-      </p-table>
-    </section>
+        <div class="obs-card-body">
+          <form (ngSubmit)="saveConfig()" class="config-row">
+            <div class="obs-form-field">
+              <label for="seuil-min">Seuil minimal (°C)</label>
+              <p-inputnumber
+                inputId="seuil-min"
+                name="seuilMin"
+                [(ngModel)]="seuilMin"
+                mode="decimal"
+                [minFractionDigits]="1"
+                [maxFractionDigits]="1" />
+            </div>
+            <div class="obs-form-field">
+              <label for="seuil-max">Seuil maximal (°C)</label>
+              <p-inputnumber
+                inputId="seuil-max"
+                name="seuilMax"
+                [(ngModel)]="seuilMax"
+                mode="decimal"
+                [minFractionDigits]="1"
+                [maxFractionDigits]="1" />
+            </div>
+            <div class="obs-form-field">
+              <label for="intervalle">Intervalle capteur (min)</label>
+              <p-inputnumber
+                inputId="intervalle"
+                name="intervalle"
+                [(ngModel)]="intervalle"
+                [min]="1" />
+            </div>
+            <p-button
+              type="submit"
+              label="Enregistrer"
+              [loading]="savingConfig()"
+              [disabled]="seuilMin >= seuilMax" />
+          </form>
+          @if (seuilMin >= seuilMax) {
+            <p class="validation-err">Le seuil minimal doit être strictement inférieur au seuil maximal.</p>
+          }
+        </div>
+      </section>
+
+      <!-- Comptes utilisateurs -->
+      <section class="obs-card table-card page-enter stagger-2">
+        <div class="obs-card-head">
+          <div>
+            <h2 class="obs-card-title">Comptes utilisateurs</h2>
+            <p class="obs-card-subtitle">{{ users().length }} compte(s) actif(s)</p>
+          </div>
+        </div>
+        <p-table [value]="users()" responsiveLayout="scroll">
+          <ng-template #header>
+            <tr>
+              <th>Utilisateur</th>
+              <th>Nom complet</th>
+              <th>E-mail</th>
+              <th>Rôle</th>
+              <th>Téléphone</th>
+              <th style="text-align: right;"></th>
+            </tr>
+          </ng-template>
+          <ng-template #body let-u>
+            <tr>
+              <td class="mono">{{ u.username }}</td>
+              <td>{{ u.full_name }}</td>
+              <td class="muted">{{ u.email || '—' }}</td>
+              <td>
+                <p-tag
+                  [value]="u.role_display"
+                  [severity]="u.is_staff ? 'contrast' : (u.has_operateur_profile ? 'info' : 'secondary')" />
+              </td>
+              <td class="mono muted">{{ u.telephone || '—' }}</td>
+              <td style="text-align: right;">
+                @if (u.id !== auth.user()?.id) {
+                  <p-button
+                    label="Supprimer"
+                    severity="danger"
+                    size="small"
+                    [outlined]="true"
+                    (onClick)="confirmDelete(u)">
+                    <ng-template #icon>
+                      <lucide-icon [img]="icons.trash" [size]="13" aria-hidden="true" />
+                    </ng-template>
+                  </p-button>
+                } @else {
+                  <span class="muted">Session actuelle</span>
+                }
+              </td>
+            </tr>
+          </ng-template>
+        </p-table>
+      </section>
+    }
 
     <!-- Create User Dialog -->
     <p-dialog
@@ -151,15 +180,15 @@ import { CreateUserPayload, UserProfile } from '../../core/models';
       header="Créer un compte"
       [modal]="true"
       [draggable]="false"
-      [style]="{ width: '92vw', maxWidth: '520px' }">
+      [style]="{ width: '92vw', maxWidth: '540px' }">
       <form (ngSubmit)="createUser()" class="dialog-form">
         <div class="grid-2">
           <div class="obs-form-field">
-            <label for="u-username">Nom d'utilisateur</label>
+            <label for="u-username">Nom d'utilisateur *</label>
             <input pInputText id="u-username" name="username" [(ngModel)]="newUser.username" required />
           </div>
           <div class="obs-form-field">
-            <label for="u-password">Mot de passe</label>
+            <label for="u-password">Mot de passe * (min. 4 caractères)</label>
             <p-password
               inputId="u-password"
               name="password"
@@ -198,7 +227,24 @@ import { CreateUserPayload, UserProfile } from '../../core/models';
             optionValue="value"
             placeholder="Sélectionner un rôle"
             styleClass="w-full" />
+          <span class="obs-field-hint">Chaque rôle (TECH, MANAGER, CEO) ne peut être attribué qu'à un seul compte.</span>
         </div>
+
+        @if (newUser.role) {
+          <details class="telegram-details">
+            <summary>Notifications Telegram (optionnel)</summary>
+            <div class="grid-2" style="margin-top: 10px;">
+              <div class="obs-form-field">
+                <label for="u-tg-token">Token bot</label>
+                <input pInputText id="u-tg-token" name="token_telegram" [(ngModel)]="newUser.token_telegram" />
+              </div>
+              <div class="obs-form-field">
+                <label for="u-tg-chat">Chat ID</label>
+                <input pInputText id="u-tg-chat" name="chat_id_telegram" [(ngModel)]="newUser.chat_id_telegram" />
+              </div>
+            </div>
+          </details>
+        }
 
         <div class="switch-row">
           <p-toggleswitch inputId="u-staff" name="is_staff" [(ngModel)]="newUser.is_staff" />
@@ -207,7 +253,11 @@ import { CreateUserPayload, UserProfile } from '../../core/models';
 
         <div class="dialog-actions">
           <p-button type="button" label="Annuler" severity="secondary" [outlined]="true" (onClick)="dialogOpen = false" />
-          <p-button type="submit" label="Créer le compte" [loading]="creatingUser()" />
+          <p-button
+            type="submit"
+            label="Créer le compte"
+            [loading]="creatingUser()"
+            [disabled]="!newUser.username.trim() || newUser.password.length < 4" />
         </div>
       </form>
     </p-dialog>
@@ -220,27 +270,28 @@ import { CreateUserPayload, UserProfile } from '../../core/models';
       align-items: end;
     }
 
-    .table-card {
-      overflow: hidden;
-    }
-
-    .muted {
-      color: var(--text-muted);
+    .validation-err {
+      margin-top: 10px;
       font-size: 12.5px;
+      color: var(--accent-crimson);
     }
 
-    .dialog-form {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      padding-top: 4px;
+    .table-card { overflow: hidden; }
+    .muted { color: var(--text-muted); font-size: 12.5px; }
+
+    .dialog-form { display: flex; flex-direction: column; gap: 14px; padding-top: 4px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    .telegram-details {
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: var(--bg-subtle);
+      font-size: 13px;
+      color: var(--text-secondary);
     }
 
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
+    .telegram-details summary { cursor: pointer; font-weight: 500; }
 
     .switch-row {
       display: flex;
@@ -266,12 +317,7 @@ import { CreateUserPayload, UserProfile } from '../../core/models';
     }
 
     @media (max-width: 820px) {
-      .config-row {
-        grid-template-columns: 1fr;
-      }
-      .grid-2 {
-        grid-template-columns: 1fr;
-      }
+      .config-row, .grid-2 { grid-template-columns: 1fr; }
     }
   `],
 })
@@ -281,9 +327,11 @@ export class AdminComponent implements OnInit {
   private readonly confirm = inject(ConfirmationService);
   private readonly messageService = inject(MessageService);
 
-  readonly icons = { userPlus: UserPlus, trash: Trash2 };
+  readonly icons = { userPlus: UserPlus, trash: Trash2, alert: AlertTriangle };
 
   readonly users = signal<UserProfile[]>([]);
+  readonly loading = signal(false);
+  readonly loadError = signal('');
   readonly savingConfig = signal(false);
   readonly creatingUser = signal(false);
   readonly configUpdated = signal<string | null>(null);
@@ -303,9 +351,21 @@ export class AdminComponent implements OnInit {
   ];
 
   ngOnInit(): void {
+    this.loadAll();
+  }
+
+  loadAll(): void {
+    this.loading.set(true);
+    this.loadError.set('');
     this.api.getUsers().subscribe({
-      next: (res) => this.users.set(res.users),
-      error: (err) => this.toastError(err, 'Impossible de charger les comptes.'),
+      next: (res) => {
+        this.users.set(res.users);
+        this.loading.set(false);
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.loadError.set(err?.error?.detail || 'Impossible de charger les comptes.');
+      },
     });
     this.api.getConfig().subscribe({
       next: (cfg) => {

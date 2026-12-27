@@ -48,6 +48,16 @@ def _check_incident_access(user):
     )
 
 
+def _forbid_admin_only_measures(user):
+    """Empêche un compte administrateur sans profil opérateur d'accéder au dashboard des mesures."""
+    if user.is_staff and _get_profil(user) is None:
+        return Response(
+            {'detail': "L'administrateur ne consulte pas le tableau de bord des mesures."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    return None
+
+
 def _incident_counts():
     open_count = Incident.objects.filter(en_cours=True).count()
     closed_count = Incident.objects.filter(en_cours=False).count()
@@ -123,6 +133,9 @@ def auth_me(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def Dlist(request):
+    denied = _forbid_admin_only_measures(request.user)
+    if denied is not None:
+        return denied
     qs = Dht11.objects.all().order_by('-dt', '-id')
     hours = request.query_params.get('hours')
     if hours:
@@ -144,6 +157,9 @@ def Dlist(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def latest_reading(request):
+    denied = _forbid_admin_only_measures(request.user)
+    if denied is not None:
+        return denied
     mesure = Dht11.objects.all().order_by('-dt', '-id').first()
     if mesure is None:
         return Response(
@@ -160,6 +176,9 @@ def latest_reading(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def dashboard_summary(request):
+    denied = _forbid_admin_only_measures(request.user)
+    if denied is not None:
+        return denied
     period = (request.query_params.get('period') or '24h').lower()
     cfg = Configuration.get_active()
     now = timezone.now()
@@ -190,6 +209,8 @@ def dashboard_summary(request):
         temp_min=Min('temp'),
         temp_max=Max('temp'),
         temp_avg=Avg('temp'),
+        hum_min=Min('hum'),
+        hum_max=Max('hum'),
         hum_avg=Avg('hum'),
         count=Count('id'),
     )
@@ -209,6 +230,8 @@ def dashboard_summary(request):
             'temp_min': round(agg['temp_min'], 2) if agg['temp_min'] is not None else None,
             'temp_max': round(agg['temp_max'], 2) if agg['temp_max'] is not None else None,
             'temp_avg': round(agg['temp_avg'], 2) if agg['temp_avg'] is not None else None,
+            'hum_min': round(agg['hum_min'], 1) if agg['hum_min'] is not None else None,
+            'hum_max': round(agg['hum_max'], 1) if agg['hum_max'] is not None else None,
             'hum_avg': round(agg['hum_avg'], 1) if agg['hum_avg'] is not None else None,
             'count': agg['count'] or 0,
             'total_readings': qs_all.count(),
@@ -228,6 +251,9 @@ def dashboard_summary(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def prediction_view(request):
+    denied = _forbid_admin_only_measures(request.user)
+    if denied is not None:
+        return denied
     return Response(predire_temperature(horizon_steps=6))
 
 
@@ -269,7 +295,7 @@ def incident_detail(request, pk):
         return err
 
     incident = get_object_or_404(
-        Incident.objects.prefetch_related('messages'),
+        Incident.objects.prefetch_related('messages', 'alertes'),
         pk=pk,
     )
     return Response(IncidentDetailSerializer(incident, context={'profil': profil}).data)
@@ -314,15 +340,7 @@ def incident_ack(request, pk):
     setattr(incident, by_field, author_name)
     incident.save(update_fields=[ack_field, msg_field, at_field, by_field])
 
-    MessageIncident.objects.create(
-        incident=incident,
-        auteur=request.user,
-        auteur_nom=author_name,
-        role=profil.role,
-        contenu=message or "Accusé de réception enregistré.",
-        est_ack=True,
-    )
-
+    # Un ACK simple ne crée PAS de message dans la discussion (règle métier #3).
     incident.refresh_from_db()
     return Response(IncidentDetailSerializer(incident, context={'profil': profil}).data)
 
@@ -330,6 +348,11 @@ def incident_ack(request, pk):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def incident_messages(request, pk):
+    """Publie un message dans la discussion.
+
+    Envoyer un message vaut automatiquement ACK pour le rôle de l'opérateur
+    (sans écraser un ACK déjà enregistré).
+    """
     profil, err = _check_incident_access(request.user)
     if err is not None:
         return err
@@ -344,15 +367,34 @@ def incident_messages(request, pk):
 
     author_name = request.user.get_full_name() or request.user.username
     role_label = profil.role if profil else 'ADMIN'
+    est_ack = False
+
+    if profil is not None and profil.role in ROLE_TO_NUM:
+        n = ROLE_TO_NUM[profil.role]
+        ack_field = f'ack{n}'
+        msg_field = f'message{n}'
+        at_field = f'ack{n}_at'
+        by_field = f'ack{n}_by'
+        if not getattr(incident, ack_field):
+            setattr(incident, ack_field, True)
+            setattr(incident, msg_field, contenu)
+            setattr(incident, at_field, timezone.now())
+            setattr(incident, by_field, author_name)
+            incident.save(update_fields=[ack_field, msg_field, at_field, by_field])
+            est_ack = True
+
     msg = MessageIncident.objects.create(
         incident=incident,
         auteur=request.user,
         auteur_nom=author_name,
         role=role_label,
         contenu=contenu,
-        est_ack=False,
+        est_ack=est_ack,
     )
-    return Response(MessageIncidentSerializer(msg).data, status=status.HTTP_201_CREATED)
+    incident.refresh_from_db()
+    payload = MessageIncidentSerializer(msg).data
+    payload['incident'] = IncidentDetailSerializer(incident, context={'profil': profil}).data
+    return Response(payload, status=status.HTTP_201_CREATED)
 
 
 @api_view(['POST'])

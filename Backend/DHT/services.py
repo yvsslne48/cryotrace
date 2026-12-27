@@ -7,52 +7,103 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
 
-from .models import Configuration, Dht11, Incident
+from .models import AlerteEnvoyee, Configuration, Dht11, Incident, Operateur
 
 logger = logging.getLogger(__name__)
 
 
-def envoyer_email(message: str):
+def roles_a_alerter(compteur: int) -> list[str]:
+    """Règles d'escalade Cold Chain basées sur le compteur de relevés hors plage (20 min).
+
+    - Technicien (TECH) : alerté tout le temps dès compteur = 1
+    - Manager (MANAGER) : alerté 1 h après (compteur >= 4) si l'incident n'est pas clôturé
+    - Directeur (CEO) : alerté 2 h après (compteur >= 7) si l'incident n'est pas clôturé
+    """
+    roles = []
+    if compteur >= 1:
+        roles.append(Operateur.Role.TECH)
+    if compteur >= 4:
+        roles.append(Operateur.Role.MANAGER)
+    if compteur >= 7:
+        roles.append(Operateur.Role.CEO)
+    return roles
+
+
+def niveau_alerte(compteur: int) -> int:
+    if compteur >= 7:
+        return 3
+    if compteur >= 4:
+        return 2
+    return 1
+
+
+def envoyer_email(message: str, recipients: list[str] | None = None):
     """Envoie l'alerte par e-mail sans bloquer la sauvegarde de la mesure."""
-    if not settings.ALERTE_DESTINATAIRES:
+    dest = recipients if recipients else settings.ALERTE_DESTINATAIRES
+    if not dest:
         return
     try:
         send_mail(
             subject="Alerte Temperature — Cold Chain",
             message=message,
             from_email=settings.EMAIL_EXPEDITEUR,
-            recipient_list=settings.ALERTE_DESTINATAIRES,
+            recipient_list=dest,
             fail_silently=False,
         )
-        logger.warning("Alerte envoyée par e-mail à %s", ", ".join(settings.ALERTE_DESTINATAIRES))
+        logger.warning("Alerte envoyée par e-mail à %s", ", ".join(dest))
     except Exception as erreur:
         logger.error("Échec de l'envoi e-mail : %s", erreur)
 
 
-def envoyer_telegram(message: str):
+def envoyer_telegram(message: str, token: str | None = None, chat_id: str | None = None):
     """Envoie l'alerte sur Telegram si configuré, sans bloquer la mesure."""
-    if not settings.TELEGRAM_TOKEN or not settings.TELEGRAM_CHAT_ID:
+    tk = token or settings.TELEGRAM_TOKEN
+    cid = chat_id or settings.TELEGRAM_CHAT_ID
+    if not tk or not cid:
         return
     try:
-        bot = telebot.TeleBot(settings.TELEGRAM_TOKEN)
-        bot.send_message(settings.TELEGRAM_CHAT_ID, message)
-        logger.warning("Alerte envoyée sur Telegram")
+        bot = telebot.TeleBot(tk)
+        bot.send_message(cid, message)
+        logger.warning("Alerte envoyée sur Telegram (chat_id=%s)", cid)
     except Exception as erreur:
         logger.error("Échec de l'envoi Telegram : %s", erreur)
 
 
-def _notifier_ouverture(incident: Incident, temperature: float, cfg: Configuration):
-    message = (
-        f"Alerte Cold Chain ! Incident #{incident.pk} ouvert.\n"
-        f"Température mesurée : {temperature} °C "
-        f"(plage normale : {cfg.seuil_min} °C à {cfg.seuil_max} °C)."
-    )
-    envoyer_email(message)
-    envoyer_telegram(message)
+def _notifier_escalade(incident: Incident, temperature: float, cfg: Configuration):
+    """Envoie et journalise les alertes selon le compteur d'escalade de l'incident."""
+    target_roles = roles_a_alerter(incident.compteur)
+    operateurs = {
+        op.role: op
+        for op in Operateur.objects.select_related('user').filter(role__in=target_roles)
+    }
+    niveau = niveau_alerte(incident.compteur)
+
+    for role in target_roles:
+        op = operateurs.get(role)
+        label = op.get_role_display() if op else role
+        message = (
+            f"Alerte Cold Chain [Niveau {niveau} - {label}] ! "
+            f"Incident #{incident.pk} (compteur={incident.compteur}).\n"
+            f"Température mesurée : {temperature} °C "
+            f"(plage normale : {cfg.seuil_min} °C à {cfg.seuil_max} °C)."
+        )
+        recipients = [op.user.email] if (op and op.user and op.user.email) else None
+        envoyer_email(message, recipients=recipients)
+        envoyer_telegram(
+            message,
+            token=(op.token_telegram if op and op.token_telegram else None),
+            chat_id=(op.chat_id_telegram if op and op.chat_id_telegram else None),
+        )
+        AlerteEnvoyee.objects.create(
+            incident=incident,
+            compteur=incident.compteur,
+            role=role,
+            temperature=temperature,
+        )
 
 
 def traiter_mesure(mesure: Dht11):
-    """Logique métier Cold Chain : ouvre, met à jour ou clôture un incident.
+    """Logique métier Cold Chain : ouvre, met à jour (+compteur & escalade) ou clôture un incident.
 
     - Une mesure None ne modifie aucun état.
     - Plage normale inclusive : [seuil_min, seuil_max] (2 °C à 8 °C par défaut).
@@ -72,12 +123,14 @@ def traiter_mesure(mesure: Dht11):
                 debut=instant,
                 temperature_min=t,
                 temperature_max=t,
+                compteur=1,
             )
-            _notifier_ouverture(incident, t, cfg)
         else:
             incident.temperature_min = min(incident.temperature_min, t)
             incident.temperature_max = max(incident.temperature_max, t)
-            incident.save(update_fields=['temperature_min', 'temperature_max'])
+            incident.compteur = (incident.compteur or 0) + 1
+            incident.save(update_fields=['temperature_min', 'temperature_max', 'compteur'])
+        _notifier_escalade(incident, t, cfg)
         return incident
 
     if incident is not None:
@@ -86,10 +139,7 @@ def traiter_mesure(mesure: Dht11):
 
 
 def predire_temperature(horizon_steps: int = 6):
-    """Prédiction d'évolution de la température par régression linéaire pondérée.
-
-    Retourne `horizon_steps` points espacés de `intervalle_mesure_min` (20 min -> 2 h).
-    """
+    """Prédiction d'évolution de la température par régression linéaire pondérée."""
     cfg = Configuration.get_active()
     recent_qs = (
         Dht11.objects.filter(temp__isnull=False, dt__isnull=False)
@@ -115,8 +165,6 @@ def predire_temperature(horizon_steps: int = 6):
     xs = [(p.dt - t0).total_seconds() / 60.0 for p in points]
     ys = [float(p.temp) for p in points]
 
-    # Si toutes les mesures ont exactement le même timestamp (ex. tests rapprochés),
-    # on espace synthétiquement d'après l'intervalle configuré.
     if xs[-1] - xs[0] < 0.01:
         step = float(cfg.intervalle_mesure_min)
         xs = [i * step for i in range(len(points))]
@@ -135,16 +183,12 @@ def predire_temperature(horizon_steps: int = 6):
         slope = sum(w * (x - mean_x) * (y - mean_y) for w, x, y in zip(weights, xs, ys)) / denom
         intercept = mean_y - slope * mean_x
 
-    # Calcul des résidus et R² pondéré
     ss_res = sum(w * (y - (intercept + slope * x)) ** 2 for w, x, y in zip(weights, xs, ys))
     ss_tot = sum(w * (y - mean_y) ** 2 for w, y in zip(weights, ys))
     sigma = math.sqrt(ss_res / sum_w) if sum_w > 0 else 0.0
     sigma = max(sigma, 0.25)
 
-    if ss_tot < 1e-6:
-        r2 = 0.85
-    else:
-        r2 = max(0.0, min(1.0, 1.0 - (ss_res / ss_tot)))
+    r2 = 0.85 if ss_tot < 1e-6 else max(0.0, min(1.0, 1.0 - (ss_res / ss_tot)))
     sample_factor = min(1.0, n / 12.0)
     fiabilite = round(max(15.0, min(98.0, (0.35 + 0.65 * r2) * sample_factor * 100.0)), 1)
 
@@ -156,7 +200,6 @@ def predire_temperature(horizon_steps: int = 6):
     else:
         tendance = 'stable'
 
-    # Ancrage doux sur la dernière valeur réelle pour éviter un saut artificiel
     last_x = xs[-1]
     last_dt = points[-1].dt
     reg_last = intercept + slope * last_x
@@ -169,7 +212,6 @@ def predire_temperature(horizon_steps: int = 6):
     for k in range(1, horizon_steps + 1):
         delta_min = k * cfg.intervalle_mesure_min
         future_x = last_x + delta_min
-        # Amortissement progressif de l'offset d'ancrage
         pred_raw = (intercept + slope * future_x) + anchor_offset * (0.75 ** k)
         pred = max(-40.0, min(80.0, round(pred_raw, 2)))
         spread = round(1.5 * sigma * math.sqrt(1.0 + 0.15 * k), 2)
