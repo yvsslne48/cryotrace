@@ -210,6 +210,9 @@
                     <div class="ack-step-title">
                       <strong>{{ step.title }}</strong>
                       <span class="ack-role-code">{{ step.role }}</span>
+                      @if (isMyStep(step)) {
+                        <span class="ack-you">Vous</span>
+                      }
                     </div>
                     <p-tag
                       [value]="step.done ? 'Acquitté' : step.notified ? 'En attente' : 'En veille'"
@@ -233,44 +236,32 @@
                   @if (step.done && step.note) {
                     <blockquote class="ack-quote">{{ step.note }}</blockquote>
                   }
+                  @if (isMyStep(step) && !step.done && inc.user_can_ack) {
+                    <button
+                      type="button"
+                      class="ack-check"
+                      role="checkbox"
+                      aria-checked="false"
+                      [disabled]="acking()"
+                      (click)="submitAck()"
+                    >
+                      <span class="ack-check-box" aria-hidden="true">
+                        @if (acking()) {
+                          <span class="ack-check-spin"></span>
+                        }
+                      </span>
+                      <span class="ack-check-text">
+                        <strong>Confirmer ma réception</strong>
+                        <span>Ou envoyez un message dans la discussion.</span>
+                      </span>
+                    </button>
+                  }
                 </div>
               </li>
             }
           </ol>
 
-          @if (inc.user_can_ack) {
-            <div class="ack-action-zone">
-              <div class="ack-action-head">
-                <strong>Confirmer votre prise en charge ({{ auth.user()?.role_display }})</strong>
-                <span>Note interne enregistrée hors discussion.</span>
-              </div>
-              <form (ngSubmit)="submitAck()" class="ack-form">
-                <div class="obs-form-field">
-                  <label for="ack-msg">Note interne (optionnelle)</label>
-                  <textarea
-                    pTextarea
-                    id="ack-msg"
-                    name="ackMessage"
-                    rows="2"
-                    [(ngModel)]="ackMessage"
-                    placeholder="Note de prise en charge…"
-                  ></textarea>
-                </div>
-                <div class="ack-form-actions">
-                  <p-button type="submit" label="Accuser réception" [loading]="acking()">
-                    <ng-template #icon>
-                      <lucide-icon [img]="icons.check" [size]="15" aria-hidden="true" />
-                    </ng-template>
-                  </p-button>
-                </div>
-              </form>
-            </div>
-          } @else if (inc.user_has_acked) {
-            <div class="ack-status-foot is-done" role="status">
-              <lucide-icon [img]="icons.checkCheck" [size]="15" aria-hidden="true" />
-              <span>Votre rôle a déjà acquitté cet incident.</span>
-            </div>
-          } @else if (auth.isAdmin()) {
+          @if (auth.isAdmin() && !auth.hasOperatorProfile()) {
             <div class="ack-status-foot" role="status">
               <lucide-icon [img]="icons.lock" [size]="14" aria-hidden="true" />
               <span>Consultation uniquement — réservé aux opérateurs.</span>

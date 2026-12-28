@@ -307,35 +307,88 @@
   line-height: 1.45;
 }
 
-.ack-action-zone {
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border-subtle);
+.ack-you {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius-pill);
+  padding: 1px 8px;
 }
 
-.ack-action-head {
+.ack-check {
+  margin-top: 12px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-frame);
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  text-align: left;
+  transition:
+    border-color 140ms var(--ease-out),
+    background-color 140ms var(--ease-out);
+}
+
+.ack-check:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ack-check:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.ack-check-box {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-hover);
+  background: var(--bg-card);
+  display: grid;
+  place-items: center;
+  transition: border-color 140ms ease;
+}
+
+.ack-check:hover:not(:disabled) .ack-check-box {
+  border-color: var(--accent);
+}
+
+.ack-check-spin {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--border-subtle);
+  border-top-color: var(--accent);
+  animation: ackSpin 0.7s linear infinite;
+}
+
+@keyframes ackSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ack-check-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-bottom: 12px;
-  font-size: 13.5px;
-  color: var(--text-primary);
+  gap: 1px;
+  min-width: 0;
 }
 
-.ack-action-head span {
+.ack-check-text strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ack-check-text span {
   font-size: 12.5px;
   color: var(--text-muted);
-}
-
-.ack-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.ack-form-actions {
-  display: flex;
-  justify-content: flex-end;
 }
 
 .ack-status-foot {
@@ -350,12 +403,6 @@
   color: var(--text-muted);
   font-size: 13px;
   font-weight: 500;
-}
-
-.ack-status-foot.is-done {
-  background: var(--accent-emerald-bg);
-  border-color: var(--accent-emerald-border);
-  color: var(--accent-emerald);
 }
 
 .chat-card {

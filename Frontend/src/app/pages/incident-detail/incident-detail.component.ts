@@ -28,7 +28,6 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
-import { TextareaModule } from 'primeng/textarea';
 
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -57,7 +56,6 @@ interface AckStep {
     LucideAngularModule,
     ButtonModule,
     TagModule,
-    TextareaModule,
     InputTextModule,
     SkeletonModule,
   ],
@@ -111,8 +109,13 @@ export class IncidentDetailComponent implements OnInit {
     return '';
   });
 
-  ackMessage = '';
   chatDraft = '';
+
+  /** Vrai si l'étape correspond au rôle de l'utilisateur connecté (seul ACK modifiable). */
+  isMyStep(step: AckStep): boolean {
+    const role = this.auth.user()?.role;
+    return Boolean(role) && step.role === role;
+  }
 
   ngOnInit(): void {
     this.load();
@@ -138,17 +141,16 @@ export class IncidentDetailComponent implements OnInit {
 
   submitAck(): void {
     const inc = this.incident();
-    if (!inc) return;
+    if (!inc || !inc.user_can_ack || this.acking()) return;
     this.acking.set(true);
-    this.api.ackIncident(inc.id, this.ackMessage.trim()).subscribe({
+    this.api.ackIncident(inc.id, '').subscribe({
       next: (updated) => {
         this.incident.set(updated);
-        this.ackMessage = '';
         this.acking.set(false);
         this.messageService.add({
           severity: 'success',
-          summary: 'Acquitté',
-          detail: 'Accusé de réception enregistré (aucun message ajouté au chat).',
+          summary: 'Réception confirmée',
+          detail: 'Votre accusé de réception est enregistré.',
         });
       },
       error: (err) => {
