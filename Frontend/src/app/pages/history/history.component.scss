@@ -30,4 +30,17 @@
   .search-field {
     width: 100%;
   }
+  .toolbar {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 480px) {
+  .filter-bar {
+    align-items: stretch;
+  }
+  .filter-bar p-selectbutton {
+    width: 100%;
+    display: flex;
+  }
 }

@@ -41,6 +41,8 @@
   flex-direction: column;
   gap: 14px;
   padding-top: 4px;
+  max-height: 75dvh;
+  overflow-y: auto;
 }
 .grid-2 {
   display: grid;
@@ -91,8 +93,18 @@
 }
 
 @media (max-width: 820px) {
-  .config-row,
   .grid-2 {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 380px) {
+  .cobalt-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cobalt-btn-primary,
+  .cobalt-btn-ghost {
+    width: 100%;
   }
 }

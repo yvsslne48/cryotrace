@@ -316,6 +316,11 @@ label {
     left: 13px;
   }
 }
+@media (max-width: 340px) {
+  .demo-chips {
+    grid-template-columns: 1fr;
+  }
+}
 
 @media (min-width: 821px) and (max-height: 760px) {
   .login-card {

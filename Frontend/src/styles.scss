@@ -145,6 +145,7 @@ body {
   height: 100%;
   margin: 0;
   padding: 0;
+  overflow-x: clip;
   background: var(--bg-shell);
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -374,6 +375,9 @@ select:focus-visible,
   gap: 16px;
   margin-bottom: 28px;
   flex-wrap: wrap;
+}
+.obs-page-header > div {
+  min-width: 0;
 }
 
 .obs-page-title {
@@ -855,6 +859,14 @@ lucide-icon svg {
   border-color: #0003;
 }
 @media (max-width: 430px) {
+  .p-selectbutton {
+    overflow-x: auto;
+    scrollbar-width: none;
+    flex-wrap: nowrap;
+  }
+  .p-selectbutton::-webkit-scrollbar {
+    display: none;
+  }
   .header-controls,
   .header-tools {
     width: 100%;
@@ -869,6 +881,7 @@ lucide-icon svg {
       width: 38px;
       height: 38px;
       justify-content: center;
+      flex-shrink: 0;
     }
   }
 }

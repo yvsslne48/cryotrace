@@ -196,7 +196,11 @@
   </header>
 
   <!-- Mobile PrimeNG Drawer -->
-  <p-drawer [(visible)]="mobileDrawerVisible" header="CryoTrace" [style]="{ width: '280px' }">
+  <p-drawer
+    [(visible)]="mobileDrawerVisible"
+    header="CryoTrace"
+    [style]="{ width: 'min(280px, 86vw)' }"
+  >
     <div class="drawer-content">
       <nav class="nav-list" aria-label="Navigation mobile">
         @for (item of mainItems; track item.route) {

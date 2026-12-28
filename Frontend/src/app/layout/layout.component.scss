@@ -1,6 +1,7 @@
 .app-shell {
   display: flex;
   min-height: 100svh;
+  overflow-x: clip;
 }
 .sidebar {
   width: 246px;
@@ -326,6 +327,7 @@ kbd {
 .main-canvas {
   flex: 1;
   min-width: 0;
+  overflow-x: clip;
   padding: clamp(26px, 3vw, 54px);
   background: var(--bg-canvas);
 }

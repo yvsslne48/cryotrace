@@ -267,6 +267,8 @@
 
 .chart-card {
   padding: 20px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .hero-chart-head {
@@ -574,8 +576,16 @@
     font-size: 11px;
     gap: 8px;
   }
-  .sim-row {
-    grid-template-columns: minmax(0, 1fr);
+  .sim-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sim-actions .cobalt-btn-primary {
+    width: 100%;
+  }
+  .range-scale {
+    font-size: 10.5px;
+    gap: 6px;
   }
   .mini-grid {
     gap: 8px;
