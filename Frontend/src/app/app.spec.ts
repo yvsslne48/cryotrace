@@ -117,7 +117,9 @@ describe('CryoTrace', () => {
           provide: AuthService,
           useValue: {
             login: jasmine.createSpy('login'),
-            user: () => ({ role_display: 'Technicien' }),
+            isAdmin: () => false,
+            hasOperatorProfile: () => true,
+            user: () => ({ id: 2, role: 'TECH', role_display: 'Technicien' }),
           },
         },
         {
@@ -246,5 +248,97 @@ describe('CryoTrace', () => {
     expect(el.textContent).not.toContain("Clôturer l'incident");
     expect(el.querySelector('.back-link')?.getAttribute('href')).toBe('/archivage');
     expect(el.querySelector('.obs-page-sub')?.textContent).toContain('Clôture automatique');
+  });
+
+  it('shows social chat bubbles and allows messaging for operator on open incident', () => {
+    const api = TestBed.inject(ApiService);
+    const nowIso = new Date().toISOString();
+    (api.getIncident as jasmine.Spy).and.returnValue(
+      of(
+        makeIncident({
+          en_cours: true,
+          messages: [
+            {
+              id: 1,
+              incident: 1,
+              auteur: 2,
+              auteur_nom: 'Yassine Tech',
+              role: 'TECH',
+              contenu: 'Je vérifie le joint de porte.',
+              est_ack: true,
+              cree_le: nowIso,
+            },
+            {
+              id: 2,
+              incident: 1,
+              auteur: 3,
+              auteur_nom: 'Oussama Manager',
+              role: 'MANAGER',
+              contenu: 'Bien reçu, tiens-moi informé.',
+              est_ack: false,
+              cree_le: nowIso,
+            },
+          ],
+        }),
+      ),
+    );
+    const fixture = TestBed.createComponent(IncidentDetailComponent);
+    fixture.componentRef.setInput('id', '1');
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('.composer-pill')).toBeTruthy();
+    expect(el.querySelector('.chat-locked')).toBeFalsy();
+    expect(el.querySelectorAll('.msg-row.is-mine').length).toBe(1);
+    expect(el.querySelectorAll('.msg-row.is-other').length).toBe(1);
+    expect(el.querySelector('.msg-ack-badge')?.textContent).toContain('ACK validé');
+  });
+
+  it('locks chat on closed incidents', () => {
+    const api = TestBed.inject(ApiService);
+    (api.getIncident as jasmine.Spy).and.returnValue(of(makeIncident({ en_cours: false })));
+    const fixture = TestBed.createComponent(IncidentDetailComponent);
+    fixture.componentRef.setInput('id', '1');
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('.composer-pill')).toBeFalsy();
+    expect(el.querySelector('.chat-locked')?.textContent).toContain('Incident clôturé');
+  });
+
+  it('locks chat for administrators on open incidents', async () => {
+    TestBed.overrideProvider(AuthService, {
+      useValue: {
+        login: jasmine.createSpy('login'),
+        isAdmin: () => true,
+        hasOperatorProfile: () => false,
+        user: () => ({ id: 1, role: 'ADMIN', role_display: 'Administrateur' }),
+      },
+    });
+    const fixture = TestBed.createComponent(IncidentDetailComponent);
+    fixture.componentRef.setInput('id', '1');
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('.composer-pill')).toBeFalsy();
+    expect(el.querySelector('.chat-locked')?.textContent).toContain('administrateur');
+  });
+
+  it('renders unified acknowledgements stepper with progress and inline action zone', () => {
+    const api = TestBed.inject(ApiService);
+    (api.getIncident as jasmine.Spy).and.returnValue(
+      of(makeIncident({ user_can_ack: true, user_has_acked: false })),
+    );
+    const fixture = TestBed.createComponent(IncidentDetailComponent);
+    fixture.componentRef.setInput('id', '1');
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('.ack-summary-pill')?.textContent?.trim()).toBe('1 / 3 confirmés');
+    const roles = el.querySelector('.ack-timeline')?.textContent || '';
+    expect(roles).toContain('Technicien');
+    expect(roles).toContain('Responsable');
+    expect(roles).toContain('Direction');
+    expect(el.querySelector('.ack-action-zone')).toBeTruthy();
   });
 });
