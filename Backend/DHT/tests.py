@@ -290,6 +290,46 @@ class ColdChainTestCase(TestCase):
         self.assertIsNotNone(inc.fin)
         self.assertFalse(inc.cloture_manuelle)
 
+    def test_admin_and_closed_incident_cannot_send_messages(self):
+        self.post_temp(11.0)
+        inc = Incident.objects.get()
+
+        # L'administrateur ne peut pas envoyer de message
+        self.auth_as(self.admin)
+        r_admin = self.client.post(
+            f'/api/incidents/{inc.id}/messages/',
+            {'contenu': 'Message admin interdit'},
+            format='json',
+        )
+        self.assertEqual(r_admin.status_code, 403)
+        self.assertEqual(MessageIncident.objects.filter(incident=inc).count(), 0)
+
+        # Un opérateur peut écrire tant que l'incident est en cours
+        self.auth_as(self.tech_user)
+        r_open = self.client.post(
+            f'/api/incidents/{inc.id}/messages/',
+            {'contenu': 'Vérification du compresseur'},
+            format='json',
+        )
+        self.assertEqual(r_open.status_code, 201)
+        self.assertEqual(MessageIncident.objects.filter(incident=inc).count(), 1)
+
+        # Retour dans la plage normale -> clôture automatique
+        self.post_temp(5.0)
+        inc.refresh_from_db()
+        self.assertFalse(inc.en_cours)
+
+        # Personne ne peut envoyer de message sur un incident déjà clôturé
+        for user in (self.tech_user, self.mgr_user):
+            self.auth_as(user)
+            r_closed = self.client.post(
+                f'/api/incidents/{inc.id}/messages/',
+                {'contenu': 'Message après clôture'},
+                format='json',
+            )
+            self.assertEqual(r_closed.status_code, 403)
+        self.assertEqual(MessageIncident.objects.filter(incident=inc).count(), 1)
+
     def test_admin_users_and_config_affect_detection(self):
         self.auth_as(self.admin)
         # Update thresholds to 10..20

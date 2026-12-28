@@ -350,14 +350,31 @@ def incident_ack(request, pk):
 def incident_messages(request, pk):
     """Publie un message dans la discussion.
 
-    Envoyer un message vaut automatiquement ACK pour le rôle de l'opérateur
-    (sans écraser un ACK déjà enregistré).
+    - Seuls les opérateurs (TECH, MANAGER, CEO) peuvent envoyer des messages
+      (l'administrateur consulte uniquement).
+    - Aucun message ne peut être envoyé sur un incident déjà clôturé.
+    - Envoyer un message vaut automatiquement ACK pour le rôle de l'opérateur
+      (sans écraser un ACK déjà enregistré).
     """
-    profil, err = _check_incident_access(request.user)
-    if err is not None:
-        return err
+    profil = _get_profil(request.user)
+    if request.user.is_staff or profil is None:
+        return Response(
+            {
+                'detail': (
+                    "Seuls les opérateurs (TECH, MANAGER, CEO) peuvent envoyer des messages. "
+                    "L'administrateur consulte uniquement la discussion."
+                )
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
 
     incident = get_object_or_404(Incident, pk=pk)
+    if not incident.en_cours:
+        return Response(
+            {'detail': "Impossible d'envoyer un message sur un incident déjà clôturé."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
     contenu = (request.data.get('contenu') or request.data.get('message') or '').strip()
     if not contenu:
         return Response(
@@ -366,10 +383,10 @@ def incident_messages(request, pk):
         )
 
     author_name = request.user.get_full_name() or request.user.username
-    role_label = profil.role if profil else 'ADMIN'
+    role_label = profil.role
     est_ack = False
 
-    if profil is not None and profil.role in ROLE_TO_NUM:
+    if profil.role in ROLE_TO_NUM:
         n = ROLE_TO_NUM[profil.role]
         ack_field = f'ack{n}'
         msg_field = f'message{n}'
