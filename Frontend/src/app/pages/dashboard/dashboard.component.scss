@@ -133,8 +133,13 @@
   background: var(--blue);
   border-color: var(--blue);
 }
-.incident-metric .red {
+.incident-metric .red,
+.mini-val.red {
   color: var(--accent-crimson);
+}
+.incident-metric .ok,
+.mini-val.ok {
+  color: var(--accent-emerald);
 }
 .kpi-label {
   display: inline-flex;
@@ -234,24 +239,6 @@
   font-weight: 600;
   color: var(--text-primary);
   margin-bottom: 8px;
-}
-
-.seg-bar {
-  display: flex;
-  height: 6px;
-  gap: 6px;
-  margin-bottom: 16px;
-}
-.seg-bar span:not([hidden]) {
-  border-radius: 999px;
-  display: block;
-  transition: flex 300ms var(--ease-out);
-}
-.seg-open {
-  background: var(--seg-1);
-}
-.seg-closed {
-  background: var(--seg-2);
 }
 
 .mini-grid {

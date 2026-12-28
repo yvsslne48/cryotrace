@@ -151,23 +151,34 @@
       </div>
     </article>
 
-    <a class="obs-card kpi-card incident-metric" routerLink="/incidents">
+    <a
+      class="obs-card kpi-card incident-metric"
+      [routerLink]="d.active_incident ? ['/incidents', d.active_incident.id] : ['/archivage']"
+      [attr.aria-label]="
+        d.active_incident
+          ? 'Ouvrir l’incident actif numéro ' + d.active_incident.id
+          : 'Consulter les archives des incidents'
+      "
+    >
       <div class="kpi-top">
         <span class="metric-title"
-          ><lucide-icon [img]="icons.alert" [size]="18" /> Incidents ouverts</span
+          ><lucide-icon [img]="icons.alert" [size]="18" aria-hidden="true" /> Incident actif</span
         >
-        <span class="arrow-link"
+        <span class="arrow-link" aria-hidden="true"
           ><lucide-icon [img]="icons.arrow" [size]="23" [strokeWidth]="1.5"
         /></span>
       </div>
-      <div class="kpi-value tabular" [class.red]="d.stats.open_incidents > 0">
-        {{ d.stats.open_incidents }}
+      <div class="kpi-value" [class.red]="!!d.active_incident" [class.ok]="!d.active_incident">
+        {{ d.active_incident ? 'Oui' : 'Non' }}
       </div>
-      <div class="kpi-sub">
-        {{ d.stats.closed_incidents }} incident{{
-          d.stats.closed_incidents === 1 ? '' : 's'
-        }}
-        clôturé{{ d.stats.closed_incidents === 1 ? '' : 's' }}
+      <div class="kpi-sub tabular">
+        @if (d.active_incident; as inc) {
+          Incident #{{ inc.id }} · {{ inc.duree_affichage }}
+        } @else {
+          Aucun incident en cours · {{ d.stats.closed_incidents }} archivé{{
+            d.stats.closed_incidents === 1 ? '' : 's'
+          }}
+        }
       </div>
     </a>
   </section>
@@ -294,30 +305,27 @@
 
         <p-tabpanels>
           <p-tabpanel value="statut">
-            <div class="seg-bar" aria-hidden="true">
-              <span
-                [hidden]="!d.stats.open_incidents"
-                class="seg-open"
-                [style.flex]="d.stats.open_incidents"
-              ></span>
-              <span
-                [hidden]="!d.stats.closed_incidents"
-                class="seg-closed"
-                [style.flex]="d.stats.closed_incidents"
-              ></span>
-            </div>
-
             <div class="mini-grid">
               <div class="mini-tile">
-                <span class="mini-label">Ouverts</span>
-                <div class="mini-val tabular">
-                  {{ d.stats.open_incidents }} <span class="mini-unit">incidents</span>
+                <span class="mini-label">Incident actif</span>
+                <div
+                  class="mini-val tabular"
+                  [class.red]="!!d.active_incident"
+                  [class.ok]="!d.active_incident"
+                >
+                  {{ d.active_incident ? 'Oui' : 'Non' }}
+                  <span class="mini-unit">{{
+                    d.active_incident ? '#' + d.active_incident.id : 'aucun'
+                  }}</span>
                 </div>
               </div>
               <div class="mini-tile">
-                <span class="mini-label">Clôturés</span>
+                <span class="mini-label">Archivés</span>
                 <div class="mini-val tabular">
-                  {{ d.stats.closed_incidents }} <span class="mini-unit">incidents</span>
+                  {{ d.stats.closed_incidents }}
+                  <span class="mini-unit"
+                    >clôturé{{ d.stats.closed_incidents === 1 ? '' : 's' }}</span
+                  >
                 </div>
               </div>
               <div class="mini-tile">
