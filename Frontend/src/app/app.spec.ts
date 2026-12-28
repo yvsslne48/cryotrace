@@ -363,18 +363,13 @@ describe('CryoTrace', () => {
     expect(el.querySelector('.ack-summary-pill')?.textContent?.trim()).toBe('1 / 3 confirmés');
   });
 
-  it('renders redesigned active incident alert and cobalt slider simulator on dashboard', () => {
+  it('omits redundant active incident banner and renders cobalt slider simulator on dashboard', () => {
     const fixture = TestBed.createComponent(DashboardComponent);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
 
-    const alert = el.querySelector('.obs-card.active-alert');
-    expect(alert).toBeTruthy();
-    expect(alert?.textContent).toContain('Incident #1');
-    expect(alert?.textContent).toContain('En cours');
-    expect(alert?.textContent).toContain('Niveau 2');
-    expect(alert?.textContent).toContain('Extrêmes');
-    expect(alert?.textContent).toContain('Durée');
+    expect(el.querySelector('.active-alert')).toBeFalsy();
+    expect(el.querySelector('.incident-metric')?.getAttribute('href')).toBe('/incidents/1');
     expect(el.querySelectorAll('.sim-slider-panel p-slider').length).toBe(2);
   });
 
