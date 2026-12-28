@@ -254,7 +254,7 @@ export class IncidentDetailComponent implements OnInit {
   }
 
   isGroupedWithPrev(list: IncidentMessage[], idx: number): boolean {
-    if (idx <= 0) return false;
+    if (idx <= 0 || idx >= list.length) return false;
     const prev = list[idx - 1];
     const curr = list[idx];
     if (!this.isSameSender(prev, curr)) return false;
