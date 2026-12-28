@@ -15,7 +15,9 @@ import {
   AlertTriangle,
   ArrowLeft,
   Bell,
+  Check,
   CheckCheck,
+  Clock,
   Lock,
   LucideAngularModule,
   MessageCircle,
@@ -24,7 +26,6 @@ import {
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
-import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
@@ -32,6 +33,18 @@ import { TextareaModule } from 'primeng/textarea';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { Incident, IncidentMessage } from '../../core/models';
+
+interface AckStep {
+  role: 'TECH' | 'MANAGER' | 'CEO';
+  initial: string;
+  title: string;
+  threshold: string;
+  notified: boolean;
+  done: boolean;
+  by: string;
+  at: string | null;
+  note: string;
+}
 
 @Component({
   selector: 'app-incident-detail',
@@ -46,7 +59,6 @@ import { Incident, IncidentMessage } from '../../core/models';
     TagModule,
     TextareaModule,
     InputTextModule,
-    MessageModule,
     SkeletonModule,
   ],
   templateUrl: './incident-detail.component.html',
@@ -66,7 +78,9 @@ export class IncidentDetailComponent implements OnInit {
     bell: Bell,
     alert: AlertTriangle,
     lock: Lock,
+    check: Check,
     checkCheck: CheckCheck,
+    clock: Clock,
     chat: MessageCircle,
   };
 
@@ -179,6 +193,48 @@ export class IncidentDetailComponent implements OnInit {
         });
       },
     });
+  }
+
+  ackSteps(inc: Incident): AckStep[] {
+    return [
+      {
+        role: 'TECH',
+        initial: 'T',
+        title: 'Technicien',
+        threshold: 'Dès le 1er relevé',
+        notified: true,
+        done: inc.ack1,
+        by: inc.ack1_by,
+        at: inc.ack1_at,
+        note: inc.message1,
+      },
+      {
+        role: 'MANAGER',
+        initial: 'M',
+        title: 'Responsable',
+        threshold: 'Dès le 4e relevé (1 h)',
+        notified: inc.compteur >= 4,
+        done: inc.ack2,
+        by: inc.ack2_by,
+        at: inc.ack2_at,
+        note: inc.message2,
+      },
+      {
+        role: 'CEO',
+        initial: 'C',
+        title: 'Direction',
+        threshold: 'Dès le 7e relevé (2 h)',
+        notified: inc.compteur >= 7,
+        done: inc.ack3,
+        by: inc.ack3_by,
+        at: inc.ack3_at,
+        note: inc.message3,
+      },
+    ];
+  }
+
+  ackCount(inc: Incident): number {
+    return Number(inc.ack1) + Number(inc.ack2) + Number(inc.ack3);
   }
 
   isOwnMessage(m: IncidentMessage): boolean {
