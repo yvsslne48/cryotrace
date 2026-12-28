@@ -11,6 +11,7 @@ import { App } from './app';
 import { ApiService } from './core/api.service';
 import { AuthService } from './core/auth.service';
 import { DashboardResponse, Incident } from './core/models';
+import { AdminComponent } from './pages/admin/admin.component';
 import { DashboardComponent } from './pages/dashboard/dashboard.component';
 import { HistoryComponent } from './pages/history/history.component';
 import { IncidentDetailComponent } from './pages/incident-detail/incident-detail.component';
@@ -146,6 +147,19 @@ describe('CryoTrace', () => {
               }),
             ),
             getIncident: jasmine.createSpy('getIncident').and.returnValue(of(makeIncident())),
+            ackIncident: jasmine
+              .createSpy('ackIncident')
+              .and.returnValue(of(makeIncident({ ack1: true, user_can_ack: false, user_has_acked: true }))),
+            getUsers: jasmine.createSpy('getUsers').and.returnValue(of({ users: [] })),
+            getConfig: jasmine.createSpy('getConfig').and.returnValue(
+              of({
+                id: 1,
+                seuil_min: 2,
+                seuil_max: 8,
+                intervalle_mesure_min: 20,
+                modifie_le: new Date().toISOString(),
+              }),
+            ),
           },
         },
       ],
@@ -291,7 +305,10 @@ describe('CryoTrace', () => {
     expect(el.querySelector('.chat-locked')).toBeFalsy();
     expect(el.querySelectorAll('.msg-row.is-mine').length).toBe(1);
     expect(el.querySelectorAll('.msg-row.is-other').length).toBe(1);
-    expect(el.querySelector('.msg-ack-badge')?.textContent).toContain('ACK validé');
+    expect(el.querySelector('.chat-system')?.textContent).toContain(
+      'accusé réception via ce message',
+    );
+    expect(el.querySelector('.msg-sender-role')?.textContent?.trim()).toBe('Responsable');
   });
 
   it('locks chat on closed incidents', () => {
@@ -324,21 +341,61 @@ describe('CryoTrace', () => {
     expect(el.querySelector('.chat-locked')?.textContent).toContain('administrateur');
   });
 
-  it('renders unified acknowledgements stepper with progress and inline action zone', () => {
+  it('shows manual ACK checkbox only on the signed-in user role when unacknowledged', () => {
     const api = TestBed.inject(ApiService);
     (api.getIncident as jasmine.Spy).and.returnValue(
-      of(makeIncident({ user_can_ack: true, user_has_acked: false })),
+      of(makeIncident({ ack1: false, ack1_by: '', ack1_at: null, user_can_ack: true, user_has_acked: false })),
     );
     const fixture = TestBed.createComponent(IncidentDetailComponent);
     fixture.componentRef.setInput('id', '1');
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
 
+    expect(el.querySelector('.ack-summary-pill')?.textContent?.trim()).toBe('0 / 3 confirmés');
+    const checks = el.querySelectorAll('.ack-check');
+    expect(checks.length).toBe(1);
+    expect(checks[0].closest('.ack-step')?.textContent).toContain('Technicien');
+
+    (checks[0] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(api.ackIncident).toHaveBeenCalledWith(1, '');
+    expect(el.querySelectorAll('.ack-check').length).toBe(0);
     expect(el.querySelector('.ack-summary-pill')?.textContent?.trim()).toBe('1 / 3 confirmés');
-    const roles = el.querySelector('.ack-timeline')?.textContent || '';
-    expect(roles).toContain('Technicien');
-    expect(roles).toContain('Responsable');
-    expect(roles).toContain('Direction');
-    expect(el.querySelector('.ack-action-zone')).toBeTruthy();
+  });
+
+  it('renders redesigned active incident alert and cobalt slider simulator on dashboard', () => {
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    const alert = el.querySelector('.obs-card.active-alert');
+    expect(alert).toBeTruthy();
+    expect(alert?.textContent).toContain('Incident #1');
+    expect(alert?.textContent).toContain('En cours');
+    expect(alert?.textContent).toContain('Niveau 2');
+    expect(alert?.textContent).toContain('Extrêmes');
+    expect(alert?.textContent).toContain('Durée');
+    expect(el.querySelectorAll('.sim-slider-panel p-slider').length).toBe(2);
+  });
+
+  it('uses cobalt range slider in Admin and supports resetDefaults', () => {
+    const fixture = TestBed.createComponent(AdminComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('.cobalt-slider-card')).toBeTruthy();
+    expect(el.querySelectorAll('.cobalt-slider-card p-slider').length).toBe(2);
+
+    comp.onRangeChange([1, 9]);
+    expect(comp.seuilMin).toBe(1);
+    expect(comp.seuilMax).toBe(9);
+
+    comp.intervalle = 45;
+    comp.resetDefaults();
+    expect(comp.seuilMin).toBe(2);
+    expect(comp.seuilMax).toBe(8);
+    expect(comp.tempRange).toEqual([2, 8]);
+    expect(comp.intervalle).toBe(20);
   });
 });
