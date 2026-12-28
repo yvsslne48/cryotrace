@@ -269,19 +269,26 @@ class ColdChainTestCase(TestCase):
         self.assertFalse(r_short['est_grave'])
         self.assertTrue(r_long['est_grave'])
 
-    def test_messages_and_manual_close(self):
+    def test_messages_and_manual_close_forbidden(self):
         self.post_temp(12.0)
         inc = Incident.objects.get()
         self.auth_as(self.tech_user)
         r_msg = self.client.post(f'/api/incidents/{inc.id}/messages/', {'contenu': 'Porte ouverte'}, format='json')
         self.assertEqual(r_msg.status_code, 201)
 
-        r_close = self.client.post(f'/api/incidents/{inc.id}/close/', {'note': 'Porte refermée'}, format='json')
-        self.assertEqual(r_close.status_code, 200)
+        r_close = self.client.post(f'/api/incidents/{inc.id}/close/', {'note': 'Tentative manuelle'}, format='json')
+        self.assertEqual(r_close.status_code, 403)
+        inc.refresh_from_db()
+        self.assertTrue(inc.en_cours)
+        self.assertIsNone(inc.fin)
+        self.assertFalse(inc.cloture_manuelle)
+
+        # Le retour de la température dans la plage autorisée clôture automatiquement l'incident
+        self.post_temp(5.0)
         inc.refresh_from_db()
         self.assertFalse(inc.en_cours)
-        self.assertTrue(inc.cloture_manuelle)
-        self.assertEqual(inc.messages.count(), 2)
+        self.assertIsNotNone(inc.fin)
+        self.assertFalse(inc.cloture_manuelle)
 
     def test_admin_users_and_config_affect_detection(self):
         self.auth_as(self.admin)

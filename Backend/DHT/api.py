@@ -400,33 +400,19 @@ def incident_messages(request, pk):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def incident_close(request, pk):
-    profil, err = _check_incident_access(request.user)
+    """La clôture manuelle est désactivée : un incident se termine uniquement via le capteur DHT."""
+    _, err = _check_incident_access(request.user)
     if err is not None:
         return err
-
-    incident = get_object_or_404(Incident, pk=pk)
-    if not incident.en_cours:
-        return Response(
-            {'detail': 'Cet incident est déjà clôturé.'},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    note = (request.data.get('note') or '').strip()
-    incident.cloture_manuelle = True
-    incident.cloturer(timezone.now())
-
-    author_name = request.user.get_full_name() or request.user.username
-    role_label = profil.role if profil else 'ADMIN'
-    MessageIncident.objects.create(
-        incident=incident,
-        auteur=request.user,
-        auteur_nom=author_name,
-        role=role_label,
-        contenu=note or "Incident clôturé manuellement.",
-        est_ack=False,
+    return Response(
+        {
+            'detail': (
+                "La clôture manuelle est désactivée : un incident se termine automatiquement "
+                "dès le retour de la température dans la plage autorisée."
+            )
+        },
+        status=status.HTTP_403_FORBIDDEN,
     )
-
-    return Response(IncidentDetailSerializer(incident, context={'profil': profil}).data)
 
 
 # ---------------------------------------------------------------------------
