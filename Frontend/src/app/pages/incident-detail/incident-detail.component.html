@@ -303,29 +303,36 @@
         }
       </div>
 
-      <form (ngSubmit)="sendMessage()" class="chat-composer">
-        <input
-          pInputText
-          type="text"
-          name="chatDraft"
-          class="chat-input"
-          aria-label="Nouveau message"
-          [(ngModel)]="chatDraft"
-          placeholder="Écrire un message…"
-          [disabled]="sendingMsg()"
-        />
-        <p-button
-          type="submit"
-          label="Envoyer"
-          size="small"
-          [loading]="sendingMsg()"
-          [disabled]="!chatDraft.trim()"
-        >
-          <ng-template #icon>
-            <lucide-icon [img]="icons.send" [size]="14" aria-hidden="true" />
-          </ng-template>
-        </p-button>
-      </form>
+      @if (canSendMessage()) {
+        <form (ngSubmit)="sendMessage()" class="chat-composer">
+          <input
+            pInputText
+            type="text"
+            name="chatDraft"
+            class="chat-input"
+            aria-label="Nouveau message"
+            [(ngModel)]="chatDraft"
+            placeholder="Écrire un message…"
+            [disabled]="sendingMsg()"
+          />
+          <p-button
+            type="submit"
+            label="Envoyer"
+            size="small"
+            [loading]="sendingMsg()"
+            [disabled]="!chatDraft.trim()"
+          >
+            <ng-template #icon>
+              <lucide-icon [img]="icons.send" [size]="14" aria-hidden="true" />
+            </ng-template>
+          </p-button>
+        </form>
+      } @else {
+        <div class="chat-locked" role="status">
+          <lucide-icon [img]="icons.lock" [size]="14" aria-hidden="true" />
+          <span>{{ chatDisabledReason() }}</span>
+        </div>
+      }
     </section>
   </div>
 }

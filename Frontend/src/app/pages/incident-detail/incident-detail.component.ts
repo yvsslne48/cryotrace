@@ -1,8 +1,17 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, ElementRef, OnInit, ViewChild, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  OnInit,
+  ViewChild,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { AlertTriangle, ArrowLeft, Bell, LucideAngularModule, Send } from 'lucide-angular';
+import { AlertTriangle, ArrowLeft, Bell, Lock, LucideAngularModule, Send } from 'lucide-angular';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
@@ -42,13 +51,28 @@ export class IncidentDetailComponent implements OnInit {
 
   @ViewChild('chatFeed') chatFeedRef?: ElementRef<HTMLDivElement>;
 
-  readonly icons = { back: ArrowLeft, send: Send, bell: Bell, alert: AlertTriangle };
+  readonly icons = { back: ArrowLeft, send: Send, bell: Bell, alert: AlertTriangle, lock: Lock };
 
   readonly incident = signal<Incident | null>(null);
   readonly loading = signal(false);
   readonly loadError = signal('');
   readonly acking = signal(false);
   readonly sendingMsg = signal(false);
+
+  readonly canSendMessage = computed(() => {
+    const inc = this.incident();
+    return Boolean(inc?.en_cours && !this.auth.isAdmin() && this.auth.hasOperatorProfile());
+  });
+
+  readonly chatDisabledReason = computed(() => {
+    const inc = this.incident();
+    if (!inc) return '';
+    if (!inc.en_cours) return 'Incident clôturé — la discussion est en lecture seule.';
+    if (this.auth.isAdmin() || !this.auth.hasOperatorProfile()) {
+      return 'Consultation uniquement — l’administrateur ne peut pas envoyer de messages.';
+    }
+    return '';
+  });
 
   ackMessage = '';
   chatDraft = '';
@@ -102,6 +126,7 @@ export class IncidentDetailComponent implements OnInit {
   }
 
   sendMessage(): void {
+    if (!this.canSendMessage()) return;
     const inc = this.incident();
     const content = this.chatDraft.trim();
     if (!inc || !content) return;
