@@ -13,7 +13,6 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   Activity,
-  AlertTriangle,
   Archive,
   LayoutDashboard,
   LogOut,
@@ -40,7 +39,7 @@ interface NavItem {
   label: string;
   route: string;
   icon: any;
-  badge?: () => number;
+  activeAlert?: () => boolean;
   visible: () => boolean;
 }
 
@@ -72,7 +71,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   readonly icons = {
     dashboard: LayoutDashboard,
-    incidents: AlertTriangle,
     archive: Archive,
     settings: Settings,
     search: Search,
@@ -86,7 +84,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   readonly collapsed = signal(false);
   readonly mobileDrawer = signal(false);
-  readonly openCount = signal(0);
+  readonly hasActiveIncident = signal(false);
   readonly config = signal<SystemConfig | null>(null);
   readonly activeCmdIndex = signal(0);
 
@@ -111,16 +109,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
       visible: () => !this.isAdminOnly(),
     },
     {
-      label: 'Incidents',
-      route: '/incidents',
-      icon: AlertTriangle,
-      badge: () => this.openCount(),
-      visible: () => this.auth.hasOperatorProfile() || this.auth.isAdmin(),
-    },
-    {
       label: 'Archives',
       route: '/archivage',
       icon: Archive,
+      activeAlert: () => this.hasActiveIncident(),
       visible: () => this.auth.hasOperatorProfile() || this.auth.isAdmin(),
     },
   ];
@@ -139,24 +131,14 @@ export class LayoutComponent implements OnInit, OnDestroy {
       });
     }
     if (this.auth.hasOperatorProfile() || this.auth.isAdmin()) {
-      list.push(
-        {
-          label: 'Incidents',
-          hint: `${this.openCount()} ouvert(s)`,
-          icon: AlertTriangle,
-          action: () => {
-            void this.router.navigate(['/incidents']);
-          },
+      list.push({
+        label: 'Archives',
+        hint: this.hasActiveIncident() ? 'Incident en cours' : 'Historique & CSV',
+        icon: Archive,
+        action: () => {
+          void this.router.navigate(['/archivage']);
         },
-        {
-          label: 'Archives',
-          hint: 'Export CSV',
-          icon: Archive,
-          action: () => {
-            void this.router.navigate(['/archivage']);
-          },
-        },
-      );
+      });
     }
     if (this.auth.isAdmin()) {
       list.push({
@@ -252,12 +234,12 @@ export class LayoutComponent implements OnInit, OnDestroy {
       this.api.getConfig().subscribe({ next: (cfg) => this.config.set(cfg), error: () => {} });
       this.api
         .getIncidents('open')
-        .subscribe({ next: (res) => this.openCount.set(res.open_count), error: () => {} });
+        .subscribe({ next: (res) => this.hasActiveIncident.set(res.open_count > 0), error: () => {} });
       return;
     }
     this.api.getDashboard('24h').subscribe({
       next: (data) => {
-        this.openCount.set(data.stats.open_incidents);
+        this.hasActiveIncident.set(Boolean(data.active_incident));
         this.config.set(data.config);
       },
       error: () => {},

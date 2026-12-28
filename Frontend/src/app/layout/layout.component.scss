@@ -181,7 +181,7 @@ kbd {
   background: var(--blue);
   color: white;
 }
-.nav-item.active .nav-badge {
+.nav-item.active .nav-alert-pill {
   color: #9e1414;
   background: #ffe9e9;
 }
@@ -210,12 +210,12 @@ kbd {
   text-overflow: ellipsis;
 }
 
-.nav-badge {
+.nav-alert-pill {
   background: var(--accent-crimson-bg);
   color: var(--accent-crimson);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
 }
 

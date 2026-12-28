@@ -67,15 +67,14 @@
               <lucide-icon [img]="item.icon" [size]="16" aria-hidden="true" />
               @if (!collapsed()) {
                 <span class="nav-label">{{ item.label }}</span>
-                @if (item.badge && item.badge() > 0) {
-                  <span
-                    class="nav-badge tabular"
-                    [attr.aria-label]="item.badge() + ' incident(s) ouvert(s)'"
-                    >{{ item.badge() }}</span
-                  >
+                @if (item.activeAlert && item.activeAlert()) {
+                  <span class="nav-alert-pill" aria-label="Incident en cours">Actif</span>
                 }
-              } @else if (item.badge && item.badge() > 0) {
-                <span class="collapsed-dot pulse-danger" aria-hidden="true"></span>
+              } @else if (item.activeAlert && item.activeAlert()) {
+                <span
+                  class="collapsed-dot pulse-danger"
+                  aria-label="Incident en cours"
+                ></span>
               }
             </a>
           }
@@ -210,8 +209,8 @@
             >
               <lucide-icon [img]="item.icon" [size]="16" aria-hidden="true" />
               <span class="nav-label">{{ item.label }}</span>
-              @if (item.badge && item.badge() > 0) {
-                <span class="nav-badge tabular">{{ item.badge() }}</span>
+              @if (item.activeAlert && item.activeAlert()) {
+                <span class="nav-alert-pill" aria-label="Incident en cours">Actif</span>
               }
             </a>
           }

@@ -1,8 +1,7 @@
-import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ArrowRight, AlertTriangle, Download, LucideAngularModule } from 'lucide-angular';
+import { ArrowRight, AlertTriangle, Download, LucideAngularModule, RefreshCw } from 'lucide-angular';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectButtonModule } from 'primeng/selectbutton';
@@ -19,7 +18,6 @@ type ArchiveFilter = 'all' | 'grave' | 'open' | 'closed';
   selector: 'app-history',
   standalone: true,
   imports: [
-    DatePipe,
     FormsModule,
     RouterLink,
     LucideAngularModule,
@@ -35,7 +33,12 @@ type ArchiveFilter = 'all' | 'grave' | 'open' | 'closed';
 })
 export class HistoryComponent implements OnInit {
   private readonly api = inject(ApiService);
-  readonly icons = { arrow: ArrowRight, download: Download, alert: AlertTriangle };
+  readonly icons = {
+    arrow: ArrowRight,
+    download: Download,
+    alert: AlertTriangle,
+    refresh: RefreshCw,
+  };
 
   readonly incidents = signal<Incident[]>([]);
   readonly loading = signal(false);

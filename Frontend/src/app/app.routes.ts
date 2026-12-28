@@ -23,8 +23,8 @@ export const routes: Routes = [
       },
       {
         path: 'incidents',
-        loadComponent: () =>
-          import('./pages/incidents/incidents.component').then((m) => m.IncidentsComponent),
+        redirectTo: 'archivage',
+        pathMatch: 'full',
       },
       {
         path: 'incidents/:id',

@@ -5,6 +5,19 @@
   </div>
   <div class="toolbar">
     <p-button
+      label="Actualiser"
+      ariaLabel="Actualiser"
+      severity="secondary"
+      size="small"
+      [outlined]="true"
+      [loading]="loading()"
+      (onClick)="load()"
+    >
+      <ng-template #icon>
+        <lucide-icon [img]="icons.refresh" [size]="14" aria-hidden="true" />
+      </ng-template>
+    </p-button>
+    <p-button
       label="Exporter CSV"
       size="small"
       [disabled]="filtered().length === 0"
@@ -72,10 +85,9 @@
       <ng-template #header>
         <tr>
           <th pSortableColumn="id">ID <p-sortIcon field="id" /></th>
-          <th pSortableColumn="debut">Début <p-sortIcon field="debut" /></th>
           <th pSortableColumn="duree_secondes">Durée <p-sortIcon field="duree_secondes" /></th>
           <th>Statut</th>
-          <th>Gravité</th>
+          <th>Grave</th>
           <th aria-label="Détails"></th>
         </tr>
       </ng-template>
@@ -84,15 +96,14 @@
           <td>
             <a [routerLink]="['/incidents', inc.id]" class="id-link mono">#{{ inc.id }}</a>
           </td>
-          <td data-label="Début" class="mono">{{ inc.debut | date: 'dd/MM/yy HH:mm' }}</td>
-          <td data-label="Durée" class="mono">{{ inc.duree_affichage }}</td>
+          <td data-label="Durée" class="mono tabular">{{ inc.duree_affichage }}</td>
           <td data-label="Statut">
             <p-tag
               [value]="inc.en_cours ? 'En cours' : 'Clôturé'"
               [severity]="inc.en_cours ? 'danger' : 'success'"
             />
           </td>
-          <td data-label="Gravité">
+          <td data-label="Grave">
             <span
               class="grave-cell"
               [class.grave-text-bad]="inc.est_grave"
@@ -115,7 +126,7 @@
       </ng-template>
       <ng-template #emptymessage>
         <tr>
-          <td colspan="6">
+          <td colspan="5">
             <div class="obs-empty">
               <strong>Aucun incident archivé</strong>
               Modifiez votre filtre ou attendez la détection d'un incident.
