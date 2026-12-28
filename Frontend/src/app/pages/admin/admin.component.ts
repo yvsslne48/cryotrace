@@ -1,15 +1,15 @@
-import { DatePipe } from '@angular/common';
+import { DecimalPipe, DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AlertTriangle, LucideAngularModule, Trash2, UserPlus } from 'lucide-angular';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
-import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { PasswordModule } from 'primeng/password';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
+import { SliderModule } from 'primeng/slider';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
@@ -23,15 +23,16 @@ import { CreateUserPayload, UserProfile } from '../../core/models';
   standalone: true,
   imports: [
     DatePipe,
+    DecimalPipe,
     FormsModule,
     LucideAngularModule,
     ButtonModule,
     DialogModule,
-    InputNumberModule,
     InputTextModule,
     PasswordModule,
     SelectModule,
     SkeletonModule,
+    SliderModule,
     TableModule,
     TagModule,
     ToggleSwitchModule,
@@ -54,8 +55,12 @@ export class AdminComponent implements OnInit {
   readonly creatingUser = signal(false);
   readonly configUpdated = signal<string | null>(null);
 
+  readonly sliderMin = -20;
+  readonly sliderMax = 30;
+
   seuilMin = 2;
   seuilMax = 8;
+  tempRange: [number, number] = [2, 8];
   intervalle = 20;
 
   dialogOpen = false;
@@ -89,11 +94,40 @@ export class AdminComponent implements OnInit {
       next: (cfg) => {
         this.seuilMin = cfg.seuil_min;
         this.seuilMax = cfg.seuil_max;
+        this.tempRange = [cfg.seuil_min, cfg.seuil_max];
         this.intervalle = cfg.intervalle_mesure_min;
         this.configUpdated.set(cfg.modifie_le);
       },
       error: (err) => this.toastError(err, 'Impossible de charger la configuration.'),
     });
+  }
+
+  onRangeChange(val: number[] | undefined): void {
+    if (!Array.isArray(val) || val.length < 2) return;
+    const min = Math.min(val[0], val[1]);
+    const max = Math.max(val[0], val[1]);
+    this.seuilMin = min;
+    this.seuilMax = max;
+  }
+
+  rangeLeftPct(): number {
+    const span = this.sliderMax - this.sliderMin;
+    const pct = ((this.seuilMin - this.sliderMin) / span) * 100;
+    return Math.max(0, Math.min(100, pct));
+  }
+
+  rangeWidthPct(): number {
+    const span = this.sliderMax - this.sliderMin;
+    const left = this.rangeLeftPct();
+    const right = Math.max(0, Math.min(100, ((this.seuilMax - this.sliderMin) / span) * 100));
+    return Math.max(0, right - left);
+  }
+
+  resetDefaults(): void {
+    this.seuilMin = 2;
+    this.seuilMax = 8;
+    this.tempRange = [2, 8];
+    this.intervalle = 20;
   }
 
   openCreateDialog(): void {

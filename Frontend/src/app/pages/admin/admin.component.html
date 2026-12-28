@@ -39,67 +39,110 @@
     />
   </div>
 } @else {
-  <!-- Seuils d'alerte -->
-  <section class="obs-card limits page-enter stagger-1" style="margin-bottom: 16px">
-    <div class="obs-card-head">
-      <div>
-        <h2 class="obs-card-title">
-          <span aria-hidden="true" class="burst"></span> Seuils d’alerte
-        </h2>
-        <p class="obs-card-subtitle">Toute mesure hors plage ouvre automatiquement un incident.</p>
+  <!-- Seuils d'alerte (Cobalt slider card) -->
+  <section class="cobalt-slider-card limits page-enter stagger-1" style="margin-bottom: 16px" aria-labelledby="thresholds-title">
+    <form (ngSubmit)="saveConfig()" class="cobalt-form">
+      <div class="cobalt-head">
+        <span id="thresholds-title" class="cobalt-label">
+          <span aria-hidden="true" class="burst"></span>
+          Plage de température autorisée
+        </span>
+        @if (configUpdated()) {
+          <span class="cobalt-meta tabular">Mis à jour : {{ configUpdated() | date: 'dd/MM/yy HH:mm' }}</span>
+        }
       </div>
-      @if (configUpdated()) {
-        <span class="mono muted">Mis à jour : {{ configUpdated() | date: 'dd/MM/yy HH:mm' }}</span>
-      }
-    </div>
-    <div class="obs-card-body">
-      <form (ngSubmit)="saveConfig()" class="config-row">
-        <div class="obs-form-field">
-          <label for="seuil-min">Seuil minimal (°C)</label>
-          <p-inputnumber
-            inputId="seuil-min"
-            name="seuilMin"
-            [(ngModel)]="seuilMin"
-            mode="decimal"
-            [minFractionDigits]="1"
-            [maxFractionDigits]="1"
-          />
+
+      <div class="cobalt-big tabular">
+        <span>{{ seuilMin | number: '1.1-1' }}<span class="unit">°C</span></span>
+        <span class="cobalt-sep" aria-hidden="true">—</span>
+        <span>{{ seuilMax | number: '1.1-1' }}<span class="unit">°C</span></span>
+      </div>
+
+      <div class="cobalt-slider-wrap">
+        <p-slider
+          class="cryo-slider"
+          name="tempRange"
+          [(ngModel)]="tempRange"
+          [range]="true"
+          [min]="sliderMin"
+          [max]="sliderMax"
+          [step]="0.5"
+          (ngModelChange)="onRangeChange($event)"
+          ariaLabel="Plage de température autorisée"
+        />
+      </div>
+
+      <div class="cobalt-endpoints">
+        <div class="cobalt-endpoint">
+          <span class="cobalt-endpoint-label">Seuil minimal</span>
+          <span class="cobalt-endpoint-val tabular">{{ seuilMin | number: '1.1-1' }} °C</span>
         </div>
-        <div class="obs-form-field">
-          <label for="seuil-max">Seuil maximal (°C)</label>
-          <p-inputnumber
-            inputId="seuil-max"
-            name="seuilMax"
-            [(ngModel)]="seuilMax"
-            mode="decimal"
-            [minFractionDigits]="1"
-            [maxFractionDigits]="1"
-          />
+        <div class="cobalt-endpoint end">
+          <span class="cobalt-endpoint-label">Seuil maximal</span>
+          <span class="cobalt-endpoint-val tabular">{{ seuilMax | number: '1.1-1' }} °C</span>
         </div>
-        <div class="obs-form-field">
-          <label for="intervalle">Intervalle capteur (min)</label>
-          <p-inputnumber
-            inputId="intervalle"
+      </div>
+
+      <div>
+        <div class="range-visual-track" aria-hidden="true">
+          <span
+            class="range-visual-bar"
+            [style.left.%]="rangeLeftPct()"
+            [style.width.%]="rangeWidthPct()"
+          ></span>
+        </div>
+        <div class="range-scale tabular" aria-hidden="true">
+          <span>{{ sliderMin }} °C</span>
+          <span>0 °C</span>
+          <span>+{{ sliderMax }} °C</span>
+        </div>
+      </div>
+
+      <p class="cobalt-hint">Toute mesure hors de cette plage ouvre automatiquement un incident.</p>
+
+      <div class="cobalt-divider">
+        <div class="cobalt-head">
+          <label for="intervalle-slider" class="cobalt-label">Intervalle capteur</label>
+          <span class="cobalt-big sm tabular">{{ intervalle }}<span class="unit">min</span></span>
+        </div>
+        <div class="cobalt-slider-wrap">
+          <p-slider
+            id="intervalle-slider"
+            class="cryo-slider"
             name="intervalle"
             [(ngModel)]="intervalle"
             [min]="1"
+            [max]="60"
+            [step]="1"
+            ariaLabel="Intervalle capteur en minutes"
           />
         </div>
-        <p-button
-          type="submit"
-          label="Enregistrer"
-          [loading]="savingConfig()"
-          [disabled]="
-            seuilMin == null || seuilMax == null || intervalle == null || seuilMin >= seuilMax
-          "
-        />
-      </form>
+      </div>
+
       @if (seuilMin >= seuilMax) {
-        <p class="validation-err">
+        <p class="cobalt-err" role="alert">
           Le seuil minimal doit être strictement inférieur au seuil maximal.
         </p>
       }
-    </div>
+
+      <div class="cobalt-actions">
+        <button
+          type="submit"
+          class="cobalt-btn-primary"
+          [disabled]="savingConfig() || seuilMin >= seuilMax"
+        >
+          {{ savingConfig() ? 'Enregistrement…' : 'Enregistrer' }}
+        </button>
+        <button
+          type="button"
+          class="cobalt-btn-ghost"
+          [disabled]="savingConfig()"
+          (click)="resetDefaults()"
+        >
+          Réinitialiser
+        </button>
+      </div>
+    </form>
   </section>
 
   <!-- Comptes utilisateurs -->
