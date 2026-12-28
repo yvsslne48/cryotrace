@@ -83,29 +83,42 @@
   </div>
 } @else if (data(); as d) {
   @if (d.active_incident; as inc) {
-    <div class="active-alert page-enter" role="alert">
-      <div class="active-alert-left">
-        <span class="alert-dot pulse-danger" aria-hidden="true"></span>
-        <div>
-          <strong
-            >Incident #{{ inc.id }} en cours (N{{ inc.niveau_alerte }} · compteur
-            {{ inc.compteur }})</strong
-          >
-          <span class="tabular">
-            Démarré le {{ inc.debut | date: 'dd/MM à HH:mm' }} · Extrêmes
-            {{ inc.temperature_min | number: '1.1-1' }}° /
-            {{ inc.temperature_max | number: '1.1-1' }}°
+    <article class="obs-card active-alert page-enter" role="alert">
+      <div class="alert-main">
+        <div class="alert-head">
+          <span class="alert-dot pulse-danger" aria-hidden="true"></span>
+          <p-tag value="En cours" severity="danger" />
+          <strong class="alert-title">Incident #{{ inc.id }}</strong>
+          <span class="alert-level tabular">Niveau {{ inc.niveau_alerte }}</span>
+        </div>
+        <p class="alert-sub tabular">
+          Démarré le {{ inc.debut | date: 'dd/MM à HH:mm' }} · {{ inc.compteur }} relevé{{
+            inc.compteur === 1 ? '' : 's'
+          }}
+          hors plage
+        </p>
+      </div>
+      <div class="alert-metrics">
+        <div class="alert-stat">
+          <span class="alert-stat-label">Extrêmes</span>
+          <span class="alert-stat-val tabular">
+            {{ inc.temperature_min | number: '1.1-1' }} °C /
+            <span class="red">{{ inc.temperature_max | number: '1.1-1' }} °C</span>
           </span>
+        </div>
+        <div class="alert-stat">
+          <span class="alert-stat-label">Durée</span>
+          <span class="alert-stat-val tabular">{{ inc.duree_affichage }}</span>
         </div>
       </div>
       <a
-        class="arrow-link"
+        class="arrow-link alert-cta"
         [routerLink]="['/incidents', inc.id]"
-        aria-label="Détails de l’incident actif"
+        [attr.aria-label]="'Ouvrir l’incident numéro ' + inc.id"
       >
-        <lucide-icon [img]="icons.arrow" [size]="23" />
+        <lucide-icon [img]="icons.arrow" [size]="22" [strokeWidth]="1.6" aria-hidden="true" />
       </a>
-    </div>
+    </article>
   }
 
   <section class="kpi-row page-enter stagger-1" aria-label="Indicateurs">
