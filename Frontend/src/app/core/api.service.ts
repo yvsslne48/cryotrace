@@ -57,10 +57,6 @@ export class ApiService {
     return this.http.post<IncidentMessage & { incident?: Incident }>(`/api/incidents/${id}/messages/`, { contenu });
   }
 
-  closeIncident(id: number, note = ''): Observable<Incident> {
-    return this.http.post<Incident>(`/api/incidents/${id}/close/`, { note });
-  }
-
   getUsers(): Observable<{ users: UserProfile[] }> {
     return this.http.get<{ users: UserProfile[] }>('/api/admin/users/');
   }

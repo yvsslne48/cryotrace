@@ -1,8 +1,8 @@
 <div class="obs-page-header">
   <div>
-    <a routerLink="/incidents" class="back-link">
+    <a routerLink="/archivage" class="back-link">
       <lucide-icon [img]="icons.back" [size]="14" aria-hidden="true" />
-      Retour aux incidents
+      Retour aux archives
     </a>
     @if (incident(); as inc) {
       <div class="title-row">
@@ -25,22 +25,12 @@
       <p class="obs-page-sub tabular">
         Début : {{ inc.debut | date: 'dd/MM/yyyy HH:mm:ss' }} · Fin :
         {{ inc.fin ? (inc.fin | date: 'dd/MM/yyyy HH:mm:ss') : 'En cours' }}
+        @if (inc.en_cours) {
+          · Clôture automatique au retour dans la plage normale
+        }
       </p>
     }
   </div>
-
-  @if (incident(); as inc) {
-    @if (inc.en_cours) {
-      <p-button
-        label="Clôturer l'incident"
-        severity="danger"
-        size="small"
-        [outlined]="true"
-        [loading]="closing()"
-        (onClick)="confirmClose(inc)"
-      />
-    }
-  }
 </div>
 
 @if (loading()) {

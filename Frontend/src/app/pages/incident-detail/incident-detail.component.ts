@@ -3,7 +3,7 @@ import { Component, ElementRef, OnInit, ViewChild, inject, input, signal } from 
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AlertTriangle, ArrowLeft, Bell, LucideAngularModule, Send } from 'lucide-angular';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
@@ -37,7 +37,6 @@ import { Incident } from '../../core/models';
 export class IncidentDetailComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
-  private readonly confirm = inject(ConfirmationService);
   private readonly messageService = inject(MessageService);
   readonly id = input.required<string>();
 
@@ -50,7 +49,6 @@ export class IncidentDetailComponent implements OnInit {
   readonly loadError = signal('');
   readonly acking = signal(false);
   readonly sendingMsg = signal(false);
-  readonly closing = signal(false);
 
   ackMessage = '';
   chatDraft = '';
@@ -130,38 +128,6 @@ export class IncidentDetailComponent implements OnInit {
           severity: 'error',
           summary: 'Erreur',
           detail: err?.error?.detail || "Impossible d'envoyer le message.",
-        });
-      },
-    });
-  }
-
-  confirmClose(inc: Incident): void {
-    this.confirm.confirm({
-      header: `Clôturer l'incident #${inc.id}`,
-      message: 'Cette action ferme manuellement le ticket et enregistre sa durée finale.',
-      acceptLabel: 'Clôturer',
-      rejectLabel: 'Annuler',
-      acceptButtonProps: { severity: 'danger' },
-      accept: () => {
-        this.closing.set(true);
-        this.api.closeIncident(inc.id).subscribe({
-          next: (updated) => {
-            this.incident.set(updated);
-            this.closing.set(false);
-            this.messageService.add({
-              severity: 'success',
-              summary: 'Clôturé',
-              detail: `L'incident #${inc.id} est maintenant clôturé.`,
-            });
-          },
-          error: (err) => {
-            this.closing.set(false);
-            this.messageService.add({
-              severity: 'error',
-              summary: 'Erreur',
-              detail: err?.error?.detail || 'Impossible de clôturer cet incident.',
-            });
-          },
         });
       },
     });
