@@ -128,7 +128,9 @@
       <div class="kpi-footer">
         <div
           class="kpi-age tabular"
-          [pTooltip]="d.latest?.dt ? (d.latest!.dt | date: 'dd/MM/yyyy à HH:mm') : undefined"
+          [pTooltip]="
+            d.latest?.dt ? ((d.latest!.dt | date: 'dd/MM/yyyy à HH:mm') ?? undefined) : undefined
+          "
         >
           <lucide-icon [img]="icons.clock" [size]="13" aria-hidden="true" />
           {{ readingAge(d.latest?.dt) }}
@@ -157,7 +159,9 @@
       <div class="kpi-footer">
         <div
           class="kpi-age tabular"
-          [pTooltip]="d.latest?.dt ? (d.latest!.dt | date: 'dd/MM/yyyy à HH:mm') : undefined"
+          [pTooltip]="
+            d.latest?.dt ? ((d.latest!.dt | date: 'dd/MM/yyyy à HH:mm') ?? undefined) : undefined
+          "
         >
           <lucide-icon [img]="icons.clock" [size]="13" aria-hidden="true" />
           {{ readingAge(d.latest?.dt) }}
