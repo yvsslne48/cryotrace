@@ -1,11 +1,107 @@
+import { registerLocaleData } from '@angular/common';
+import localeFr from '@angular/common/locales/fr';
+import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ConfirmationService, MessageService } from 'primeng/api';
+import { of } from 'rxjs';
 
 import { App } from './app';
+import { ApiService } from './core/api.service';
 import { AuthService } from './core/auth.service';
+import { DashboardResponse, Incident } from './core/models';
+import { DashboardComponent } from './pages/dashboard/dashboard.component';
+import { HistoryComponent } from './pages/history/history.component';
+import { IncidentDetailComponent } from './pages/incident-detail/incident-detail.component';
 import { LoginComponent } from './pages/login/login.component';
+
+registerLocaleData(localeFr);
+
+function makeIncident(overrides: Partial<Incident> = {}): Incident {
+  return {
+    id: 1,
+    debut: new Date(Date.now() - 85 * 60000).toISOString(),
+    fin: null,
+    en_cours: true,
+    temperature_min: 8.4,
+    temperature_max: 10.6,
+    compteur: 5,
+    niveau_alerte: 2,
+    roles_alertes: ['TECH', 'MANAGER'],
+    est_grave: false,
+    ack1: true,
+    ack2: false,
+    ack3: false,
+    ack1_at: new Date(Date.now() - 70 * 60000).toISOString(),
+    ack2_at: null,
+    ack3_at: null,
+    ack1_by: 'Technicien',
+    ack2_by: '',
+    ack3_by: '',
+    message1: 'Vérification en cours',
+    message2: '',
+    message3: '',
+    duree: null,
+    duree_secondes: 5100,
+    duree_affichage: '1 h 25 min 00 s',
+    cloture_manuelle: false,
+    messages_count: 1,
+    user_has_acked: true,
+    user_can_ack: false,
+    messages: [],
+    alertes: [],
+    ...overrides,
+  };
+}
+
+function makeDashboard(overrides: Partial<DashboardResponse> = {}): DashboardResponse {
+  return {
+    period: '24h',
+    used_fallback: false,
+    latest: {
+      id: 10,
+      temp: 0,
+      hum: 48,
+      dt: new Date(Date.now() - 20 * 60000).toISOString(),
+    },
+    config: {
+      id: 1,
+      seuil_min: 2,
+      seuil_max: 8,
+      intervalle_mesure_min: 20,
+      modifie_le: new Date().toISOString(),
+    },
+    stats: {
+      temp_min: 0,
+      temp_max: 7,
+      temp_avg: 4.5,
+      hum_min: 40,
+      hum_max: 60,
+      hum_avg: 49,
+      count: 12,
+      total_readings: 12,
+      open_incidents: 1,
+      closed_incidents: 5,
+      total_incidents: 6,
+    },
+    active_incident: makeIncident(),
+    series: [],
+    prediction: {
+      disponible: false,
+      message: 'Insuffisant',
+      horizon_minutes: 120,
+      intervalle_min: 20,
+      tendance: 'stable',
+      pente_c_par_heure: 0,
+      risque_incident: false,
+      temps_avant_alerte_min: null,
+      fiabilite: 0,
+      predictions: [],
+    },
+    ...overrides,
+  };
+}
 
 describe('CryoTrace', () => {
   beforeEach(async () => {
@@ -16,7 +112,40 @@ describe('CryoTrace', () => {
         provideNoopAnimations(),
         MessageService,
         ConfirmationService,
-        { provide: AuthService, useValue: { login: jasmine.createSpy('login') } },
+        { provide: LOCALE_ID, useValue: 'fr-FR' },
+        {
+          provide: AuthService,
+          useValue: {
+            login: jasmine.createSpy('login'),
+            user: () => ({ role_display: 'Technicien' }),
+          },
+        },
+        {
+          provide: ApiService,
+          useValue: {
+            getDashboard: jasmine.createSpy('getDashboard').and.returnValue(of(makeDashboard())),
+            getIncidents: jasmine.createSpy('getIncidents').and.returnValue(
+              of({
+                open_count: 1,
+                closed_count: 1,
+                total_count: 2,
+                role: 'TECH',
+                role_display: 'Technicien',
+                incidents: [
+                  makeIncident({ id: 7, en_cours: true, est_grave: false }),
+                  makeIncident({
+                    id: 8,
+                    en_cours: false,
+                    est_grave: true,
+                    duree_affichage: '12 h 15 min 00 s',
+                    duree_secondes: 44100,
+                  }),
+                ],
+              }),
+            ),
+            getIncident: jasmine.createSpy('getIncident').and.returnValue(of(makeIncident())),
+          },
+        },
       ],
     }).compileComponents();
   });
@@ -54,5 +183,68 @@ describe('CryoTrace', () => {
     fixture.componentInstance.submit();
     expect(fixture.componentInstance.error()).toContain('mot de passe');
     expect(TestBed.inject(AuthService).login).not.toHaveBeenCalled();
+  });
+
+  it('formats relative reading age correctly', () => {
+    const fixture = TestBed.createComponent(DashboardComponent);
+    const comp = fixture.componentInstance;
+    const base = Date.parse('2026-12-28T10:00:00Z');
+    comp.now.set(base);
+
+    expect(comp.readingAge(null)).toBe('—');
+    expect(comp.readingAge(undefined)).toBe('—');
+    expect(comp.readingAge('2026-12-28T09:59:40Z')).toBe('À l’instant');
+    expect(comp.readingAge('2026-12-28T09:40:00Z')).toBe('Il y a 20 min');
+    expect(comp.readingAge('2026-12-28T08:30:00Z')).toBe('Il y a 1 h 30 min');
+    expect(comp.readingAge('2026-12-27T08:00:00Z')).toBe('Il y a 1 j 2 h');
+  });
+
+  it('renders boolean incident status, reading age, and preserves zero temperature', () => {
+    const api = TestBed.inject(ApiService);
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('.metric-blue .kpi-value')?.textContent?.trim()).toContain('0,0');
+    expect(el.querySelector('.metric-blue .kpi-age')?.textContent).toContain('Il y a 20 min');
+    expect(el.querySelector('.metric-black .kpi-age')?.textContent).toContain('Il y a 20 min');
+    expect(el.querySelector('.incident-metric .kpi-value')?.textContent?.trim()).toBe('Oui');
+    expect(el.querySelector('.incident-metric .metric-title')?.textContent).toContain(
+      'Incident actif',
+    );
+
+    (api.getDashboard as jasmine.Spy).and.returnValue(
+      of(makeDashboard({ active_incident: null })),
+    );
+    fixture.componentInstance.load(false);
+    fixture.detectChanges();
+    expect(el.querySelector('.incident-metric .kpi-value')?.textContent?.trim()).toBe('Non');
+  });
+
+  it('renders Archives with ID, Durée, Statut, Grave columns and detail links', () => {
+    const fixture = TestBed.createComponent(HistoryComponent);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    const headers = Array.from(el.querySelectorAll('thead th'))
+      .map((th) => th.textContent?.trim() || '')
+      .filter(Boolean);
+    expect(headers).toEqual(['ID', 'Durée', 'Statut', 'Grave']);
+
+    const idLink = el.querySelector('tbody a.id-link') as HTMLAnchorElement | null;
+    const arrowLink = el.querySelector('tbody a.arrow-link') as HTMLAnchorElement | null;
+    expect(idLink?.getAttribute('href')).toBe('/incidents/7');
+    expect(arrowLink?.getAttribute('href')).toBe('/incidents/7');
+  });
+
+  it('omits manual close button on active incident detail and links back to archives', () => {
+    const fixture = TestBed.createComponent(IncidentDetailComponent);
+    fixture.componentRef.setInput('id', '1');
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.textContent).not.toContain("Clôturer l'incident");
+    expect(el.querySelector('.back-link')?.getAttribute('href')).toBe('/archivage');
+    expect(el.querySelector('.obs-page-sub')?.textContent).toContain('Clôture automatique');
   });
 });
