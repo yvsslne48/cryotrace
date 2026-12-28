@@ -253,10 +253,27 @@ export class IncidentDetailComponent implements OnInit {
     return a.auteur_nom === b.auteur_nom && a.role === b.role;
   }
 
+  roleLabel(role: string | null | undefined): string {
+    switch (role) {
+      case 'TECH':
+        return 'Technicien';
+      case 'MANAGER':
+        return 'Responsable';
+      case 'CEO':
+        return 'Direction';
+      case 'ADMIN':
+        return 'Administrateur';
+      default:
+        return role || '';
+    }
+  }
+
   isGroupedWithPrev(list: IncidentMessage[], idx: number): boolean {
     if (idx <= 0 || idx >= list.length) return false;
     const prev = list[idx - 1];
     const curr = list[idx];
+    // Un message ayant validé l'ACK est suivi d'une ligne système : on coupe le groupe.
+    if (prev.est_ack) return false;
     if (!this.isSameSender(prev, curr)) return false;
     const tPrev = new Date(prev.cree_le);
     const tCurr = new Date(curr.cree_le);

@@ -340,9 +340,9 @@
             <div class="msg-stack">
               @if (!mine && !groupedPrev) {
                 <div class="msg-sender">
-                  <span>{{ m.auteur_nom }}</span>
+                  <span class="msg-sender-name">{{ m.auteur_nom }}</span>
                   @if (m.role) {
-                    <span class="msg-role">{{ m.role }}</span>
+                    <span class="msg-sender-role">{{ roleLabel(m.role) }}</span>
                   }
                 </div>
               }
@@ -350,18 +350,20 @@
                 <p class="msg-text">{{ m.contenu }}</p>
               </div>
               @if (!groupedNext || m.est_ack) {
-                <div class="msg-meta tabular">
-                  <span>{{ m.cree_le | date: 'HH:mm' }}</span>
-                  @if (m.est_ack) {
-                    <span class="msg-ack-badge">
-                      <lucide-icon [img]="icons.checkCheck" [size]="13" aria-hidden="true" />
-                      ACK validé
-                    </span>
-                  }
-                </div>
+                <time class="msg-meta tabular" [attr.datetime]="m.cree_le">
+                  {{ m.cree_le | date: 'HH:mm' }}
+                </time>
               }
             </div>
           </div>
+          @if (m.est_ack) {
+            <div class="chat-system" role="note">
+              <lucide-icon [img]="icons.checkCheck" [size]="14" aria-hidden="true" />
+              <span>
+                {{ mine ? 'Vous avez' : m.auteur_nom + ' a' }} accusé réception via ce message
+              </span>
+            </div>
+          }
         } @empty {
           <div class="obs-empty chat-empty">
             <lucide-icon [img]="icons.chat" [size]="24" aria-hidden="true" />
