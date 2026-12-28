@@ -86,9 +86,27 @@
   letter-spacing: -0.06em;
   line-height: 1.24;
 }
+.kpi-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: auto;
+}
+.kpi-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
 .kpi-sub {
   font-size: 13px;
   letter-spacing: -0.01em;
+}
+.metric-blue .kpi-sub,
+.metric-black .kpi-sub {
+  opacity: 0.82;
 }
 .reading-state,
 .sample-count {
@@ -403,6 +421,9 @@
   .kpi-value {
     font-size: 45px;
   }
+  .kpi-age {
+    font-size: 11.5px;
+  }
   .kpi-sub {
     font-size: 11px;
   }
@@ -485,7 +506,7 @@
   .kpi-card:not(.incident-metric) .kpi-value {
     font-size: min(32cqw, 49px);
   }
-  .kpi-card:not(.incident-metric) .kpi-sub {
+  .kpi-card:not(.incident-metric) .kpi-footer {
     margin-top: auto;
   }
 }

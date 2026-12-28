@@ -6,7 +6,7 @@
         Plage normale de {{ d.config.seuil_min | number: '1.1-1' }} à
         {{ d.config.seuil_max | number: '1.1-1' }} °C
         @if (d.latest?.dt) {
-          · Dernier relevé le {{ d.latest!.dt | date: 'dd MMM à HH:mm' }}
+          · Dernier relevé : {{ readingAge(d.latest!.dt) }}
         }
       </p>
     }
@@ -125,8 +125,17 @@
           —
         }
       </div>
-      <div class="kpi-sub">
-        Moyenne {{ d.stats.temp_avg !== null ? (d.stats.temp_avg | number: '1.1-1') + ' °C' : '—' }}
+      <div class="kpi-footer">
+        <div
+          class="kpi-age tabular"
+          [pTooltip]="d.latest?.dt ? (d.latest!.dt | date: 'dd/MM/yyyy à HH:mm') : undefined"
+        >
+          <lucide-icon [img]="icons.clock" [size]="13" aria-hidden="true" />
+          {{ readingAge(d.latest?.dt) }}
+        </div>
+        <div class="kpi-sub">
+          Moyenne {{ d.stats.temp_avg !== null ? (d.stats.temp_avg | number: '1.1-1') + ' °C' : '—' }}
+        </div>
       </div>
       <span class="burst" aria-hidden="true"></span>
     </article>
@@ -145,9 +154,18 @@
           —
         }
       </div>
-      <div class="kpi-sub tabular">
-        Min. {{ d.stats.hum_min !== null ? (d.stats.hum_min | number: '1.0-0') + ' %' : '—' }} ·
-        Max. {{ d.stats.hum_max !== null ? (d.stats.hum_max | number: '1.0-0') + ' %' : '—' }}
+      <div class="kpi-footer">
+        <div
+          class="kpi-age tabular"
+          [pTooltip]="d.latest?.dt ? (d.latest!.dt | date: 'dd/MM/yyyy à HH:mm') : undefined"
+        >
+          <lucide-icon [img]="icons.clock" [size]="13" aria-hidden="true" />
+          {{ readingAge(d.latest?.dt) }}
+        </div>
+        <div class="kpi-sub tabular">
+          Min. {{ d.stats.hum_min !== null ? (d.stats.hum_min | number: '1.0-0') + ' %' : '—' }} ·
+          Max. {{ d.stats.hum_max !== null ? (d.stats.hum_max | number: '1.0-0') + ' %' : '—' }}
+        </div>
       </div>
     </article>
 

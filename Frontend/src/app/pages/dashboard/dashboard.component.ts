@@ -15,6 +15,7 @@ import { Chart, Plugin, registerables } from 'chart.js';
 import {
   AlertTriangle,
   ArrowRight,
+  Clock,
   Thermometer,
   Droplets,
   Info,
@@ -95,6 +96,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly icons = {
     info: Info,
     arrow: ArrowRight,
+    clock: Clock,
     temp: Thermometer,
     hum: Droplets,
     alert: AlertTriangle,
@@ -106,6 +108,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly loadError = signal('');
   readonly period = signal<'24h' | '7d' | '30d' | 'all'>('24h');
   readonly simSending = signal(false);
+  readonly now = signal(Date.now());
 
   simTemp: number | null = 5.2;
   simHum = 48;
@@ -143,7 +146,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.load(false);
-    this.refreshTimer = setInterval(() => this.load(true), 30000);
+    this.refreshTimer = setInterval(() => {
+      this.now.set(Date.now());
+      this.load(true);
+    }, 30000);
   }
 
   ngOnDestroy(): void {
@@ -168,6 +174,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.api.getDashboard(period).subscribe({
       next: (res) => {
         if (period !== this.period()) return;
+        this.now.set(Date.now());
         this.data.set(res);
         if (!silent) this.loading.set(false);
       },
@@ -211,6 +218,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const t = d.latest?.temp;
     if (t === null || t === undefined) return false;
     return t < d.config.seuil_min || t > d.config.seuil_max;
+  }
+
+  readingAge(iso: string | null | undefined): string {
+    if (!iso) return '—';
+    const ts = new Date(iso).getTime();
+    if (Number.isNaN(ts)) return '—';
+    const diffMs = Math.max(0, this.now() - ts);
+    const diffMin = Math.floor(diffMs / 60000);
+    if (diffMin < 1) return 'À l’instant';
+    if (diffMin < 60) return `Il y a ${diffMin} min`;
+    const h = Math.floor(diffMin / 60);
+    const m = diffMin % 60;
+    if (h < 24) return m > 0 ? `Il y a ${h} h ${m} min` : `Il y a ${h} h`;
+    const j = Math.floor(h / 24);
+    const remH = h % 24;
+    return remH > 0 ? `Il y a ${j} j ${remH} h` : `Il y a ${j} j`;
   }
 
   private chartTheme() {
