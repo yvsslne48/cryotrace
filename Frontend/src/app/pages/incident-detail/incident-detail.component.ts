@@ -11,7 +11,16 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { AlertTriangle, ArrowLeft, Bell, Lock, LucideAngularModule, Send } from 'lucide-angular';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Bell,
+  CheckCheck,
+  Lock,
+  LucideAngularModule,
+  MessageCircle,
+  Send,
+} from 'lucide-angular';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
@@ -22,7 +31,7 @@ import { TextareaModule } from 'primeng/textarea';
 
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { Incident } from '../../core/models';
+import { Incident, IncidentMessage } from '../../core/models';
 
 @Component({
   selector: 'app-incident-detail',
@@ -51,7 +60,21 @@ export class IncidentDetailComponent implements OnInit {
 
   @ViewChild('chatFeed') chatFeedRef?: ElementRef<HTMLDivElement>;
 
-  readonly icons = { back: ArrowLeft, send: Send, bell: Bell, alert: AlertTriangle, lock: Lock };
+  readonly icons = {
+    back: ArrowLeft,
+    send: Send,
+    bell: Bell,
+    alert: AlertTriangle,
+    lock: Lock,
+    checkCheck: CheckCheck,
+    chat: MessageCircle,
+  };
+
+  private readonly dayFormatter = new Intl.DateTimeFormat('fr-FR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 
   readonly incident = signal<Incident | null>(null);
   readonly loading = signal(false);
@@ -156,6 +179,62 @@ export class IncidentDetailComponent implements OnInit {
         });
       },
     });
+  }
+
+  isOwnMessage(m: IncidentMessage): boolean {
+    const user = this.auth.user();
+    if (!user) return false;
+    if (m.auteur != null && user.id != null) {
+      return m.auteur === user.id;
+    }
+    return Boolean(m.role && user.role && m.role === user.role);
+  }
+
+  private isSameSender(a: IncidentMessage, b: IncidentMessage): boolean {
+    if (a.auteur != null && b.auteur != null) {
+      return a.auteur === b.auteur;
+    }
+    return a.auteur_nom === b.auteur_nom && a.role === b.role;
+  }
+
+  isGroupedWithPrev(list: IncidentMessage[], idx: number): boolean {
+    if (idx <= 0) return false;
+    const prev = list[idx - 1];
+    const curr = list[idx];
+    if (!this.isSameSender(prev, curr)) return false;
+    const tPrev = new Date(prev.cree_le);
+    const tCurr = new Date(curr.cree_le);
+    if (tPrev.toDateString() !== tCurr.toDateString()) return false;
+    return Math.abs(tCurr.getTime() - tPrev.getTime()) <= 15 * 60000;
+  }
+
+  isGroupedWithNext(list: IncidentMessage[], idx: number): boolean {
+    return this.isGroupedWithPrev(list, idx + 1);
+  }
+
+  showDayDivider(list: IncidentMessage[], idx: number): boolean {
+    if (idx === 0) return true;
+    const prev = new Date(list[idx - 1].cree_le);
+    const curr = new Date(list[idx].cree_le);
+    return prev.toDateString() !== curr.toDateString();
+  }
+
+  dayLabel(iso: string): string {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    const today = new Date();
+    if (d.toDateString() === today.toDateString()) return 'Aujourd’hui';
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    if (d.toDateString() === yesterday.toDateString()) return 'Hier';
+    return this.dayFormatter.format(d);
+  }
+
+  initials(name: string): string {
+    const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
   private scrollChatToBottom(): void {

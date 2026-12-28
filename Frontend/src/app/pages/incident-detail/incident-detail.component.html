@@ -268,64 +268,124 @@
     </div>
 
     <!-- Discussion (Message => auto-ACK!) -->
-    <section class="obs-card chat-card">
-      <div class="obs-card-head">
-        <div>
-          <h2 class="obs-card-title">Messages de l'incident</h2>
-          <p class="obs-card-subtitle">
-            L’envoi d’un message confirme aussi la réception de l’alerte.
-          </p>
+    <section class="obs-card chat-card" aria-labelledby="chat-heading">
+      <div class="obs-card-head chat-header">
+        <div class="chat-header-info">
+          <h2 id="chat-heading" class="obs-card-title">
+            <lucide-icon [img]="icons.chat" [size]="17" aria-hidden="true" />
+            Discussion
+          </h2>
+          @if (canSendMessage()) {
+            <p class="obs-card-subtitle">
+              L’envoi d’un message valide aussi votre accusé de réception.
+            </p>
+          } @else {
+            <p class="obs-card-subtitle">Historique des échanges de l’équipe.</p>
+          }
+        </div>
+        <div class="chat-head-meta">
+          <span class="chat-count-pill tabular">
+            {{ (inc.messages || []).length }} message{{
+              (inc.messages || []).length > 1 ? 's' : ''
+            }}
+          </span>
+          <p-tag
+            [value]="canSendMessage() ? 'Active' : 'Lecture seule'"
+            [severity]="canSendMessage() ? 'success' : 'secondary'"
+          />
         </div>
       </div>
 
-      <div #chatFeed class="chat-feed">
-        @for (m of inc.messages || []; track m.id) {
-          <div class="chat-bubble msg-enter" [class.is-ack]="m.est_ack">
-            <div class="chat-head">
-              <div class="chat-author">
-                <strong>{{ m.auteur_nom }}</strong>
-                @if (m.role) {
-                  <p-tag [value]="m.role" severity="secondary" />
-                }
-                @if (m.est_ack) {
-                  <p-tag value="Auto-ACK" severity="success" />
-                }
-              </div>
-              <span class="mono chat-time">{{ m.cree_le | date: 'dd/MM HH:mm' }}</span>
+      <div #chatFeed class="chat-feed" role="log" aria-live="polite" aria-label="Messages de l'incident">
+        @let msgs = inc.messages || [];
+        @for (m of msgs; track m.id; let idx = $index) {
+          @if (showDayDivider(msgs, idx)) {
+            <div class="chat-day-sep tabular" role="separator">
+              <span>{{ dayLabel(m.cree_le) }}</span>
             </div>
-            <p class="chat-text">{{ m.contenu }}</p>
+          }
+          @let mine = isOwnMessage(m);
+          @let groupedPrev = isGroupedWithPrev(msgs, idx);
+          @let groupedNext = isGroupedWithNext(msgs, idx);
+          <div
+            class="msg-row msg-enter"
+            [class.is-mine]="mine"
+            [class.is-other]="!mine"
+            [class.grouped-prev]="groupedPrev"
+            [class.grouped-next]="groupedNext"
+          >
+            @if (!mine) {
+              @if (!groupedNext) {
+                <div class="msg-avatar" [title]="m.auteur_nom" aria-hidden="true">
+                  {{ initials(m.auteur_nom) }}
+                </div>
+              } @else {
+                <div class="msg-avatar-spacer" aria-hidden="true"></div>
+              }
+            }
+
+            <div class="msg-stack">
+              @if (!mine && !groupedPrev) {
+                <div class="msg-sender">
+                  <span>{{ m.auteur_nom }}</span>
+                  @if (m.role) {
+                    <span class="msg-role">{{ m.role }}</span>
+                  }
+                </div>
+              }
+              <div class="msg-bubble">
+                <p class="msg-text">{{ m.contenu }}</p>
+              </div>
+              @if (!groupedNext || m.est_ack) {
+                <div class="msg-meta tabular">
+                  <span>{{ m.cree_le | date: 'HH:mm' }}</span>
+                  @if (m.est_ack) {
+                    <span class="msg-ack-badge">
+                      <lucide-icon [img]="icons.checkCheck" [size]="13" aria-hidden="true" />
+                      ACK validé
+                    </span>
+                  }
+                </div>
+              }
+            </div>
           </div>
         } @empty {
-          <div class="obs-empty">
+          <div class="obs-empty chat-empty">
+            <lucide-icon [img]="icons.chat" [size]="24" aria-hidden="true" />
             <strong>Aucun message</strong>
-            Écrivez ici pour échanger avec l’équipe.
+            <span>
+              {{
+                canSendMessage()
+                  ? 'Démarrez la discussion avec l’équipe.'
+                  : 'Aucun message enregistré pour cet incident.'
+              }}
+            </span>
           </div>
         }
       </div>
 
       @if (canSendMessage()) {
         <form (ngSubmit)="sendMessage()" class="chat-composer">
-          <input
-            pInputText
-            type="text"
-            name="chatDraft"
-            class="chat-input"
-            aria-label="Nouveau message"
-            [(ngModel)]="chatDraft"
-            placeholder="Écrire un message…"
-            [disabled]="sendingMsg()"
-          />
-          <p-button
-            type="submit"
-            label="Envoyer"
-            size="small"
-            [loading]="sendingMsg()"
-            [disabled]="!chatDraft.trim()"
-          >
-            <ng-template #icon>
-              <lucide-icon [img]="icons.send" [size]="14" aria-hidden="true" />
-            </ng-template>
-          </p-button>
+          <div class="composer-pill">
+            <input
+              pInputText
+              type="text"
+              name="chatDraft"
+              class="chat-input"
+              aria-label="Nouveau message"
+              [(ngModel)]="chatDraft"
+              placeholder="Écrire un message…"
+              [disabled]="sendingMsg()"
+            />
+            <button
+              type="submit"
+              class="send-btn"
+              [disabled]="sendingMsg() || !chatDraft.trim()"
+              aria-label="Envoyer le message"
+            >
+              <lucide-icon [img]="icons.send" [size]="16" aria-hidden="true" />
+            </button>
+          </div>
         </form>
       } @else {
         <div class="chat-locked" role="status">
