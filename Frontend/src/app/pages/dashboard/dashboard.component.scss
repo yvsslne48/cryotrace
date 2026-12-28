@@ -403,21 +403,44 @@
   padding: 8px;
 }
 
-.sim-form {
-  display: flex;
-  flex-direction: column;
+.sim-slider-panel {
   gap: 14px;
+  padding: clamp(16px, 2vw, 22px);
 }
-.sim-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+.sim-actions {
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  align-items: end;
 }
 .sim-presets {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.sim-preset-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  color: #fff;
+  font: 550 12.5px/1 var(--font-sans);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+.sim-preset-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.26);
+  border-color: #fff;
+}
+.sim-preset-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.sim-preset-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 .forecast-card {

@@ -24,9 +24,9 @@ import {
 } from 'lucide-angular';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { InputNumberModule } from 'primeng/inputnumber';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
+import { SliderModule } from 'primeng/slider';
 import { TabsModule } from 'primeng/tabs';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
@@ -71,10 +71,10 @@ function makeCrosshairPlugin(color: () => string): Plugin<'line'> {
     ButtonModule,
     SelectButtonModule,
     SkeletonModule,
+    SliderModule,
     TabsModule,
     TagModule,
     TooltipModule,
-    InputNumberModule,
   ],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
@@ -110,7 +110,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly simSending = signal(false);
   readonly now = signal(Date.now());
 
-  simTemp: number | null = 5.2;
+  readonly simMin = -10;
+  readonly simMax = 25;
+  simTemp = 5.2;
   simHum = 48;
 
   readonly periods = [
@@ -191,6 +193,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   sendSim(temp: number | null, hum: number): void {
+    if (temp !== null) {
+      this.simTemp = temp;
+    }
     this.simSending.set(true);
     this.api.postReading(temp, hum).subscribe({
       next: () => {
@@ -218,6 +223,27 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const t = d.latest?.temp;
     if (t === null || t === undefined) return false;
     return t < d.config.seuil_min || t > d.config.seuil_max;
+  }
+
+  simOutOfRange(d: DashboardResponse): boolean {
+    return this.simTemp < d.config.seuil_min || this.simTemp > d.config.seuil_max;
+  }
+
+  simTargetLeftPct(d: DashboardResponse): number {
+    const span = this.simMax - this.simMin;
+    return Math.max(0, Math.min(100, ((d.config.seuil_min - this.simMin) / span) * 100));
+  }
+
+  simTargetWidthPct(d: DashboardResponse): number {
+    const span = this.simMax - this.simMin;
+    const left = this.simTargetLeftPct(d);
+    const right = Math.max(0, Math.min(100, ((d.config.seuil_max - this.simMin) / span) * 100));
+    return Math.max(0, right - left);
+  }
+
+  simMarkerPct(): number {
+    const span = this.simMax - this.simMin;
+    return Math.max(0, Math.min(100, ((this.simTemp - this.simMin) / span) * 100));
   }
 
   readingAge(iso: string | null | undefined): string {

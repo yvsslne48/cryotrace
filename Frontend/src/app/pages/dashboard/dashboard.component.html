@@ -416,42 +416,87 @@
           </p-tabpanel>
 
           <p-tabpanel value="sim">
-            <div class="sim-form">
-              <div class="sim-row">
-                <div class="obs-form-field">
-                  <label for="sim-temp">Température (°C)</label>
-                  <p-inputnumber
-                    inputId="sim-temp"
-                    [(ngModel)]="simTemp"
-                    mode="decimal"
-                    [minFractionDigits]="1"
-                    [maxFractionDigits]="2"
-                    [min]="-40"
-                    [max]="80"
-                  />
-                </div>
-                <div class="obs-form-field">
-                  <label for="sim-hum">Humidité (%)</label>
-                  <p-inputnumber inputId="sim-hum" [(ngModel)]="simHum" [min]="0" [max]="100" />
-                </div>
-                <p-button
-                  label="Envoyer"
-                  size="small"
-                  [loading]="simSending()"
-                  (onClick)="sendSim(simTemp, simHum)"
+            <div class="cobalt-slider-card sim-slider-panel">
+              <div class="cobalt-head">
+                <span class="cobalt-label">Température à simuler</span>
+                <span class="cobalt-pill-status" [class.is-out]="simOutOfRange(d)">
+                  {{ simOutOfRange(d) ? 'Hors plage' : 'Dans la plage' }}
+                </span>
+              </div>
+
+              <div class="cobalt-big tabular">
+                {{ simTemp | number: '1.1-1' }}<span class="unit">°C</span>
+              </div>
+
+              <div class="cobalt-slider-wrap">
+                <p-slider
+                  class="cryo-slider"
+                  [(ngModel)]="simTemp"
+                  [min]="simMin"
+                  [max]="simMax"
+                  [step]="0.5"
+                  ariaLabel="Température simulée en degrés Celsius"
                 />
               </div>
-              <div class="sim-presets">
-                @for (p of presets; track p.label) {
-                  <p-button
-                    [label]="p.label"
-                    severity="secondary"
-                    size="small"
-                    [outlined]="true"
-                    [disabled]="simSending()"
-                    (onClick)="sendSim(p.temp, simHum)"
+
+              <div>
+                <div class="range-visual-track" aria-hidden="true">
+                  <span
+                    class="range-visual-bar"
+                    [style.left.%]="simTargetLeftPct(d)"
+                    [style.width.%]="simTargetWidthPct(d)"
+                  ></span>
+                  <span
+                    class="range-visual-marker"
+                    [class.is-out]="simOutOfRange(d)"
+                    [style.left.%]="simMarkerPct()"
+                  ></span>
+                </div>
+                <div class="range-scale tabular">
+                  <span>{{ simMin }} °C</span>
+                  <span>Plage normale : {{ d.config.seuil_min }}–{{ d.config.seuil_max }} °C</span>
+                  <span>+{{ simMax }} °C</span>
+                </div>
+              </div>
+
+              <div class="cobalt-divider">
+                <div class="cobalt-head">
+                  <span class="cobalt-label">Humidité relative</span>
+                  <span class="cobalt-big sm tabular">{{ simHum }}<span class="unit">%</span></span>
+                </div>
+                <div class="cobalt-slider-wrap">
+                  <p-slider
+                    class="cryo-slider"
+                    [(ngModel)]="simHum"
+                    [min]="0"
+                    [max]="100"
+                    [step]="1"
+                    ariaLabel="Humidité relative simulée en pourcentage"
                   />
-                }
+                </div>
+              </div>
+
+              <div class="cobalt-actions sim-actions">
+                <button
+                  type="button"
+                  class="cobalt-btn-primary"
+                  [disabled]="simSending()"
+                  (click)="sendSim(simTemp, simHum)"
+                >
+                  {{ simSending() ? 'Envoi…' : 'Envoyer' }}
+                </button>
+                <div class="sim-presets">
+                  @for (p of presets; track p.label) {
+                    <button
+                      type="button"
+                      class="sim-preset-btn tabular"
+                      [disabled]="simSending()"
+                      (click)="sendSim(p.temp, simHum)"
+                    >
+                      {{ p.label }}
+                    </button>
+                  }
+                </div>
               </div>
             </div>
           </p-tabpanel>
