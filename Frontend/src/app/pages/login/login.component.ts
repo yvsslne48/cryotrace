@@ -57,6 +57,8 @@ export class LoginComponent {
   readonly loading = signal(false);
   readonly error = signal('');
 
+  // Raccourcis réservés à l'usage local : en ligne, les mots de passe sont différents.
+  readonly showDemo = /^(localhost|127\.|10\.|192\.168\.)/.test(location.hostname);
   readonly demoAccounts = [
     { label: 'Opérateur', icon: Headphones, user: 'tech', pass: 'tech123' },
     { label: 'Manager', icon: Users, user: 'manager', pass: 'manager123' },

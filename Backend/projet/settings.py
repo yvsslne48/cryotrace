@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 import django
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -18,14 +19,17 @@ if _fichier_env.exists():
             _nom, _valeur = _ligne.split('=', 1)
             os.environ.setdefault(_nom.strip(), _valeur.strip().strip('"').strip("'"))
 
-SECRET_KEY = os.environ.get(
-    'DJANGO_SECRET_KEY',
-    'django-insecure-p9kbhy&b(9!(gi%hdjgrfvvj!fwz3b2(=(7mm+%i8-)bb&pxqa',
-)
-
 DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('1', 'true', 'yes')
 
-ALLOWED_HOSTS = ['*']
+_CLE_LOCALE = 'django-insecure-p9kbhy&b(9!(gi%hdjgrfvvj!fwz3b2(=(7mm+%i8-)bb&pxqa'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or _CLE_LOCALE
+if not DEBUG and SECRET_KEY == _CLE_LOCALE:
+    raise ImproperlyConfigured('DJANGO_SECRET_KEY est obligatoire quand DJANGO_DEBUG=False.')
+
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '*').split(',') if h.strip()]
+
+# En local, le capteur peut poster ses mesures sans compte. En ligne, il faut être connecté.
+MESURES_HTTP_PUBLIQUES = os.environ.get('MESURES_HTTP_PUBLIQUES', 'True').lower() in ('1', 'true', 'yes')
 
 INSTALLED_APPS = [
     'django.contrib.admin',

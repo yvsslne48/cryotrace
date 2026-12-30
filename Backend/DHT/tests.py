@@ -1,8 +1,10 @@
+import os
 from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.management import CommandError, call_command
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
@@ -441,3 +443,34 @@ class ColdChainTestCase(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json(), {'status': 'ok', 'led': 'ON'})
         pub_mock.assert_called_once_with('on')
+
+
+class MiseEnLigneTestCase(TestCase):
+    """Réglages plus stricts utilisés quand l'application est en ligne."""
+
+    @override_settings(MESURES_HTTP_PUBLIQUES=False)
+    def test_mesure_http_refusee_sans_compte(self):
+        client = APIClient()
+        for url in ('/api/post', '/api/v1/mesures'):
+            r = client.post(url, {'temp': 5, 'hum': 50}, format='json')
+            self.assertEqual(r.status_code, 401)
+        self.assertEqual(Dht11.objects.count(), 0)
+
+        user = User.objects.create_user('op_t', password='pass123')
+        client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=user).key}')
+        r = client.post('/api/post', {'temp': 5, 'hum': 50}, format='json')
+        self.assertEqual(r.status_code, 201)
+
+    def test_mots_de_passe_de_demo_interdits_en_ligne(self):
+        noms = ('ADMIN', 'TECH', 'MANAGER', 'CEO')
+        vides = {f'COLDCHAIN_MDP_{n}': '' for n in noms}
+        with mock.patch.dict(os.environ, vides), override_settings(DEBUG=False):
+            with self.assertRaises(CommandError):
+                call_command('init_coldchain', verbosity=0, stdout=mock.Mock())
+
+        choisis = {f'COLDCHAIN_MDP_{n}': f'choisi-{n}' for n in noms}
+        with mock.patch.dict(os.environ, choisis), override_settings(DEBUG=False):
+            call_command('init_coldchain', stdout=mock.Mock())
+        admin = User.objects.get(username='admin')
+        self.assertTrue(admin.check_password('choisi-ADMIN'))
+        self.assertFalse(admin.check_password('admin123'))

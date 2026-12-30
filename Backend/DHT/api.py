@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.db import transaction
 from django.db.models import Avg, Count, Max, Min
@@ -73,7 +74,9 @@ class Dhtviews(generics.CreateAPIView):
 
     queryset = Dht11.objects.all()
     serializer_class = DHT11serialize
-    permission_classes = [AllowAny]
+
+    def get_permissions(self):
+        return [AllowAny() if settings.MESURES_HTTP_PUBLIQUES else IsAuthenticated()]
 
     @transaction.atomic
     def perform_create(self, serializer):

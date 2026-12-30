@@ -1,5 +1,9 @@
+import os
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 
 from DHT.models import Configuration, Operateur
 
@@ -53,6 +57,17 @@ DEMO_ACCOUNTS = [
 ]
 
 
+def mot_de_passe(spec):
+    """Mot de passe venant de l'environnement ; celui de démonstration ne sert qu'en local."""
+    variable = f"COLDCHAIN_MDP_{spec['username'].upper()}"
+    valeur = os.environ.get(variable, '').strip()
+    if valeur:
+        return valeur
+    if not settings.DEBUG:
+        raise CommandError(f'{variable} est obligatoire quand DJANGO_DEBUG=False.')
+    return spec['password']
+
+
 class Command(BaseCommand):
     help = "Initialise de manière idempotente la configuration et les comptes Cold Chain."
 
@@ -63,6 +78,7 @@ class Command(BaseCommand):
             help="Réinitialise aussi les mots de passe des comptes existants.",
         )
 
+    @transaction.atomic  # tout ou rien : jamais de compte sans mot de passe
     def handle(self, *args, **options):
         reset_passwords = options['reset_passwords']
         cfg = Configuration.get_active()
@@ -84,7 +100,7 @@ class Command(BaseCommand):
             )
             updated = False
             if created or reset_passwords:
-                user.set_password(spec['password'])
+                user.set_password(mot_de_passe(spec))
                 updated = True
             if not user.first_name and spec['first_name']:
                 user.first_name = spec['first_name']

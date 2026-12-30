@@ -1,0 +1,91 @@
+# Mise en ligne : docker compose -f docker-compose.prod.yml up -d (voir deploy/README.md)
+# Seuls les ports 80, 443 (site) et 1883 (capteur, avec mot de passe) sont ouverts.
+name: cryotrace
+
+x-backend: &backend
+  image: cryotrace-backend
+  volumes:
+    - donnees:/app/data
+  env_file: ./.env.prod
+  environment: &backend-env
+    DJANGO_DATA_DIR: /app/data
+    DJANGO_DEBUG: "False"
+    DJANGO_ALLOWED_HOSTS: ${DOMAINE},127.0.0.1
+    MESURES_HTTP_PUBLIQUES: "False"
+    RABBITMQ_HOST: rabbitmq
+    RABBITMQ_USER: coldchain
+    RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+  restart: unless-stopped
+  logging: &logs
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    hostname: rabbitmq
+    ports:
+      - "${PORT_MQTT:-1883}:1883"
+    environment:
+      RABBITMQ_DEFAULT_USER: coldchain
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - ./deploy/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./deploy/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+    restart: unless-stopped
+    logging: *logs
+
+  backend:
+    <<: *backend
+    build: ./Backend
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mqtt-worker:
+    <<: *backend
+    command: ["python", "manage.py", "run_mqtt"]
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  frontend:
+    image: cryotrace-frontend
+    build: ./Frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logs
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "${PORT_HTTP:-80}:80"
+      - "${PORT_HTTPS:-443}:443"
+    environment:
+      DOMAINE: ${DOMAINE}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - frontend
+    restart: unless-stopped
+    logging: *logs
+
+volumes:
+  donnees:
+  rabbitmq_data:
+  caddy_data:
