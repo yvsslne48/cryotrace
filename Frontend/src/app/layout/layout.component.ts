@@ -84,7 +84,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   readonly collapsed = signal(false);
   readonly mobileDrawer = signal(false);
-  readonly hasActiveIncident = signal(false);
+  readonly hasActiveIncident = this.api.hasActiveIncident;
   readonly config = signal<SystemConfig | null>(null);
   readonly activeCmdIndex = signal(0);
 
@@ -232,16 +232,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
     if (!this.auth.isAuthenticated()) return;
     if (this.isAdminOnly()) {
       this.api.getConfig().subscribe({ next: (cfg) => this.config.set(cfg), error: () => {} });
-      this.api
-        .getIncidents('open')
-        .subscribe({ next: (res) => this.hasActiveIncident.set(res.open_count > 0), error: () => {} });
+      this.api.getIncidents('open').subscribe({ error: () => {} });
       return;
     }
     this.api.getDashboard('24h').subscribe({
-      next: (data) => {
-        this.hasActiveIncident.set(Boolean(data.active_incident));
-        this.config.set(data.config);
-      },
+      next: (data) => this.config.set(data.config),
       error: () => {},
     });
   }
