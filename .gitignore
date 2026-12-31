@@ -20,3 +20,6 @@ DHT/config.h
 .idea/
 .vscode/
 *.log
+
+# Secrets de la mise en ligne
+.env.prod

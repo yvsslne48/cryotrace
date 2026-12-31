@@ -620,6 +620,49 @@ select:focus-visible,
   box-shadow: 0 0 0 2px rgba(113, 113, 122, 0.18) !important;
 }
 
+/* Calendriers : champ en pilule, panneau aux couleurs des cartes */
+.p-datepicker {
+  width: 100%;
+}
+.p-datepicker .p-datepicker-input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 36px 8px 15px;
+  border-radius: var(--radius-pill) !important;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+@media (min-width: 701px) {
+  .p-datepicker .p-datepicker-input {
+    width: 148px;
+  }
+}
+.p-datepicker .p-datepicker-input-icon-container {
+  display: inline-flex;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.p-datepicker-panel {
+  --p-datepicker-header-background: transparent;
+  --p-datepicker-header-color: var(--text-primary);
+  --p-datepicker-header-border-color: var(--border-subtle);
+  --p-datepicker-week-day-color: var(--text-muted);
+  --p-datepicker-date-color: var(--text-primary);
+  --p-datepicker-date-hover-background: var(--bg-hover);
+  --p-datepicker-date-hover-color: var(--text-primary);
+  --p-datepicker-date-selected-background: var(--blue);
+  --p-datepicker-date-selected-color: #fff;
+  --p-datepicker-today-background: var(--accent-soft);
+  --p-datepicker-today-color: var(--accent);
+  background: var(--bg-card) !important;
+  border: 1px solid var(--border-hover) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--text-primary) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18) !important;
+  font: 500 13px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
 .p-inputnumber {
   width: 100%;
 }

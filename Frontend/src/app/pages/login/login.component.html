@@ -90,22 +90,24 @@
       </button>
     </form>
 
-    <div class="separator">Comptes de démonstration</div>
-    <div class="demo-chips">
-      @for (acc of demoAccounts; track acc.user) {
-        <button
-          type="button"
-          class="demo-chip"
-          (click)="fill(acc.user, acc.pass)"
-          [class.picked]="username === acc.user && password === acc.pass"
-          [attr.aria-label]="'Préremplir les identifiants du compte ' + acc.label"
-          [disabled]="loading()"
-        >
-          <lucide-icon [img]="acc.icon" [size]="17" aria-hidden="true" />
-          {{ acc.label }}
-          <lucide-icon class="diagonal" [img]="icons.diagonal" [size]="16" aria-hidden="true" />
-        </button>
-      }
-    </div>
+    @if (showDemo) {
+      <div class="separator">Comptes de démonstration</div>
+      <div class="demo-chips">
+        @for (acc of demoAccounts; track acc.user) {
+          <button
+            type="button"
+            class="demo-chip"
+            (click)="fill(acc.user, acc.pass)"
+            [class.picked]="username === acc.user && password === acc.pass"
+            [attr.aria-label]="'Préremplir les identifiants du compte ' + acc.label"
+            [disabled]="loading()"
+          >
+            <lucide-icon [img]="acc.icon" [size]="17" aria-hidden="true" />
+            {{ acc.label }}
+            <lucide-icon class="diagonal" [img]="icons.diagonal" [size]="16" aria-hidden="true" />
+          </button>
+        }
+      </div>
+    }
   </section>
 </main>

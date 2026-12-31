@@ -1,0 +1,15 @@
+# HTTPS automatique (certificat Let's Encrypt) pour l'adresse publique.
+{$DOMAINE} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
+	# L'administration interne de Django n'est pas exposée ; /admin est la page Angular.
+	redir /admin/ /admin
+	respond /admin/* 404
+	rewrite /admin /index.html
+	reverse_proxy frontend:80
+}

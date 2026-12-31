@@ -5,11 +5,13 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ConfirmationService, MessageService } from 'primeng/api';
-import { of } from 'rxjs';
+import { Chart } from 'chart.js';
+import { Subject, of } from 'rxjs';
 
 import { App } from './app';
 import { ApiService } from './core/api.service';
 import { AuthService } from './core/auth.service';
+import { chartToPngCanvas } from './core/chart-png';
 import { DashboardResponse, Incident } from './core/models';
 import { AdminComponent } from './pages/admin/admin.component';
 import { DashboardComponent } from './pages/dashboard/dashboard.component';
@@ -361,6 +363,69 @@ describe('CryoTrace', () => {
     expect(api.ackIncident).toHaveBeenCalledWith(1, '');
     expect(el.querySelectorAll('.ack-check').length).toBe(0);
     expect(el.querySelector('.ack-summary-pill')?.textContent?.trim()).toBe('1 / 3 confirmés');
+  });
+
+  it('filters by whole days and returns to the period when the range is cleared', () => {
+    const api = TestBed.inject(ApiService).getDashboard as jasmine.Spy;
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('p-datepicker').length).toBe(2);
+
+    comp.setRange(new Date(2026, 11, 1), new Date(2026, 11, 31));
+    fixture.detectChanges();
+    const range = api.calls.mostRecent().args[1];
+    expect(range.from).toEqual(new Date(2026, 11, 1));
+    expect(range.to).toEqual(new Date(2027, 0, 1));
+    expect(el.querySelector('.charts-toolbar .range-inline')?.textContent).toBe(
+      'Du 1er décembre 2026 au 31 décembre 2026',
+    );
+
+    comp.changePeriod('7d');
+    expect(comp.hasRange()).toBeFalse();
+    expect(api.calls.mostRecent().args).toEqual(['7d', { from: null, to: null }]);
+  });
+
+  it('hides the forecast on a past range and ignores answers from an older filter', () => {
+    const api = TestBed.inject(ApiService).getDashboard as jasmine.Spy;
+    const fixture = TestBed.createComponent(DashboardComponent);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+    expect(comp.showForecast()).toBeTrue();
+
+    const slow = new Subject<DashboardResponse>();
+    api.and.returnValue(slow);
+    comp.setRange(new Date(2020, 0, 1), null);
+    expect(comp.showForecast()).toBeTrue();
+    api.and.returnValue(of(makeDashboard({ period: 'custom' })));
+    comp.setRange(new Date(2020, 0, 1), new Date(2020, 0, 2));
+    expect(comp.showForecast()).toBeFalse();
+    const current = comp.data();
+    slow.next(makeDashboard({ period: 'ancien' }));
+    expect(comp.data()).toBe(current);
+  });
+
+  it('exports a chart as an opaque, fixed-size PNG without touching the original', () => {
+    const source = document.createElement('canvas');
+    const chart = new Chart(source, {
+      type: 'line',
+      data: { labels: ['a', 'b'], datasets: [{ label: 'Température', data: [4, 9] }] },
+      options: { animation: false, responsive: false },
+    });
+    const png = chartToPngCanvas(chart, {
+      title: 'Température (°C)',
+      subtitle: 'CryoTrace',
+      background: '#ffffff',
+      text: '#000000',
+      muted: '#555555',
+    });
+    expect([png.width, png.height]).toEqual([2400, 1200]);
+    const pixels = png.getContext('2d')!.getImageData(0, 0, 2400, 1200).data;
+    expect(Array.from(pixels.slice(0, 4))).toEqual([255, 255, 255, 255]);
+    expect(pixels.some((v) => v < 100)).toBeTrue();
+    expect(chart.data.datasets[0].data).toEqual([4, 9]);
+    chart.destroy();
   });
 
   it('omits redundant active incident banner and renders cobalt slider simulator on dashboard', () => {

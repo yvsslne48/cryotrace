@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable, tap } from 'rxjs';
 
 import {
   CreateUserPayload,
@@ -18,9 +18,21 @@ import {
 export class ApiService {
   private readonly http = inject(HttpClient);
 
-  getDashboard(period: '24h' | '7d' | '30d' | 'all' = '24h'): Observable<DashboardResponse> {
-    const params = new HttpParams().set('period', period);
-    return this.http.get<DashboardResponse>('/api/dashboard/', { params });
+  /** État partagé, mis à jour par chaque réponse du serveur qui le contient. */
+  private readonly activeIncident = signal(false);
+  readonly hasActiveIncident = this.activeIncident.asReadonly();
+
+  /** `range` (début inclus, fin exclue) remplace la période quand une borne est fournie. */
+  getDashboard(
+    period: '24h' | '7d' | '30d' | 'all' = '24h',
+    range: { from?: Date | null; to?: Date | null } = {},
+  ): Observable<DashboardResponse> {
+    let params = new HttpParams().set('period', period);
+    if (range.from) params = params.set('date_from', range.from.toISOString());
+    if (range.to) params = params.set('date_to', range.to.toISOString());
+    return this.http
+      .get<DashboardResponse>('/api/dashboard/', { params })
+      .pipe(tap((res) => this.activeIncident.set(Boolean(res.active_incident))));
   }
 
   getLatest(): Observable<{ mesure: DhtReading; config: SystemConfig }> {
@@ -42,7 +54,9 @@ export class ApiService {
 
   getIncidents(status: 'all' | 'open' | 'closed' = 'all'): Observable<IncidentsResponse> {
     const params = new HttpParams().set('status', status);
-    return this.http.get<IncidentsResponse>('/api/incidents/', { params });
+    return this.http
+      .get<IncidentsResponse>('/api/incidents/', { params })
+      .pipe(tap((res) => this.activeIncident.set(res.open_count > 0)));
   }
 
   getIncident(id: number): Observable<Incident> {
