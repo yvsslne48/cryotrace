@@ -1,5 +1,6 @@
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
+from datetime import timezone as dt_timezone
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -382,6 +383,69 @@ class ColdChainTestCase(TestCase):
         self.assertEqual(pred['tendance'], 'hausse')
         self.assertTrue(pred['risque_incident'])
         self.assertIsNotNone(pred['temps_avant_alerte_min'])
+
+    def _mesure_le(self, dt, temp=5.0, hum=50.0):
+        m = Dht11.objects.create(temp=temp, hum=hum)
+        Dht11.objects.filter(pk=m.pk).update(dt=dt)
+        return m.pk
+
+    def test_dashboard_date_range(self):
+        debut = datetime(2026, 12, 10, tzinfo=dt_timezone.utc)
+        fin = datetime(2026, 12, 12, tzinfo=dt_timezone.utc)
+        self._mesure_le(debut - timedelta(seconds=1), temp=20.0)
+        dans_1 = self._mesure_le(debut, temp=3.0)
+        dans_2 = self._mesure_le(fin - timedelta(seconds=1), temp=5.0)
+        self._mesure_le(fin, temp=30.0)
+        self.auth_as(self.tech_user)
+
+        def lire(**params):
+            return self.client.get('/api/dashboard/', params)
+
+        # Début inclus, fin exclue ; les statistiques suivent la plage.
+        data = lire(date_from='2026-12-10T00:00:00Z', date_to='2026-12-12T00:00:00Z').json()
+        self.assertEqual(data['period'], 'custom')
+        self.assertEqual([m['id'] for m in data['series']], [dans_1, dans_2])
+        self.assertEqual((data['stats']['temp_min'], data['stats']['temp_max']), (3.0, 5.0))
+        self.assertEqual(data['stats']['count'], 2)
+
+        # Une seule borne suffit.
+        self.assertEqual(len(lire(date_from='2026-12-10T00:00:00Z').json()['series']), 3)
+        self.assertEqual(len(lire(date_to='2026-12-12T00:00:00Z').json()['series']), 3)
+
+        # Plage vide : aucune donnée d'une autre période n'est renvoyée à la place.
+        vide = lire(date_from='2025-01-01T00:00:00Z', date_to='2025-01-02T00:00:00Z').json()
+        self.assertEqual(vide['series'], [])
+        self.assertEqual(vide['stats']['count'], 0)
+        self.assertIsNone(vide['stats']['temp_min'])
+        self.assertFalse(vide['used_fallback'])
+
+        # Dates invalides ou inversées.
+        for params in (
+            {'date_from': 'demain'},
+            {'date_from': '2026-13-45T00:00:00Z'},
+            {'date_from': '2026-12-12T00:00:00Z', 'date_to': '2026-12-10T00:00:00Z'},
+        ):
+            self.assertEqual(lire(**params).status_code, 400, params)
+
+    def test_dashboard_long_range_is_complete_and_keeps_peaks(self):
+        debut = datetime(2026, 11, 1, tzinfo=dt_timezone.utc)
+        Dht11.objects.bulk_create([Dht11(temp=5.0, hum=50.0) for _ in range(2000)])
+        mesures = list(Dht11.objects.order_by('id'))
+        for i, m in enumerate(mesures):
+            m.dt = debut + timedelta(minutes=20 * i)
+        mesures[777].temp = 14.0
+        mesures[1234].hum = 91.0
+        Dht11.objects.bulk_update(mesures, ['dt', 'temp', 'hum'])
+
+        self.auth_as(self.tech_user)
+        r = self.client.get('/api/dashboard/', {'date_from': '2026-11-01T00:00:00Z'})
+        ids = [m['id'] for m in r.json()['series']]
+        self.assertLessEqual(len(ids), 302)
+        self.assertEqual((ids[0], ids[-1]), (mesures[0].pk, mesures[-1].pk))
+        self.assertIn(mesures[777].pk, ids)
+        self.assertIn(mesures[1234].pk, ids)
+        self.assertEqual(ids, sorted(ids))
+        self.assertEqual(r.json()['stats']['count'], 2000)
 
     def test_mqtt_payload_opens_closes_and_handles_null(self):
         with mock.patch('DHT.services.envoyer_email'), mock.patch('DHT.services.envoyer_telegram'):

@@ -22,8 +22,14 @@ export class ApiService {
   private readonly activeIncident = signal(false);
   readonly hasActiveIncident = this.activeIncident.asReadonly();
 
-  getDashboard(period: '24h' | '7d' | '30d' | 'all' = '24h'): Observable<DashboardResponse> {
-    const params = new HttpParams().set('period', period);
+  /** `range` (début inclus, fin exclue) remplace la période quand une borne est fournie. */
+  getDashboard(
+    period: '24h' | '7d' | '30d' | 'all' = '24h',
+    range: { from?: Date | null; to?: Date | null } = {},
+  ): Observable<DashboardResponse> {
+    let params = new HttpParams().set('period', period);
+    if (range.from) params = params.set('date_from', range.from.toISOString());
+    if (range.to) params = params.set('date_to', range.to.toISOString());
     return this.http
       .get<DashboardResponse>('/api/dashboard/', { params })
       .pipe(tap((res) => this.activeIncident.set(Boolean(res.active_incident))));

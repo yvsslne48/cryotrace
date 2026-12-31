@@ -14,7 +14,7 @@
   <div class="header-controls">
     <p-selectbutton
       [options]="periods"
-      [ngModel]="period()"
+      [ngModel]="hasRange() ? null : period()"
       (ngModelChange)="changePeriod($event)"
       optionLabel="label"
       optionValue="value"
@@ -180,6 +180,79 @@
   </section>
 
   <!-- Row 2: Two SEPARATE charts (Temperature & Humidity) with crosshair + inline legends -->
+  <div class="charts-toolbar page-enter stagger-2">
+    <div>
+      <h2 class="section-heading">Courbes</h2>
+      <p class="range-inline tabular" aria-live="polite">{{ periodLabel(d) }}</p>
+    </div>
+    <div class="range-filter" role="group" aria-label="Filtrer par date">
+      <div class="range-field">
+        <label for="date-from">Du</label>
+        <p-datepicker
+          inputId="date-from"
+          [ngModel]="dateFrom()"
+          (ngModelChange)="setRange($event, dateTo())"
+          [minDate]="null"
+          [maxDate]="dateTo() ?? today()"
+          dateFormat="dd/mm/yy"
+          placeholder="jj/mm/aaaa"
+          [showIcon]="true"
+          iconDisplay="input"
+          [readonlyInput]="true"
+          appendTo="body"
+        >
+          <ng-template #inputicon let-open="clickCallBack">
+            <lucide-icon
+              [img]="icons.calendar"
+              [size]="15"
+              (click)="open($event)"
+              aria-hidden="true"
+            />
+          </ng-template>
+        </p-datepicker>
+      </div>
+      <div class="range-field">
+        <label for="date-to">Au</label>
+        <p-datepicker
+          inputId="date-to"
+          [ngModel]="dateTo()"
+          (ngModelChange)="setRange(dateFrom(), $event)"
+          [minDate]="dateFrom()"
+          [maxDate]="today()"
+          dateFormat="dd/mm/yy"
+          placeholder="jj/mm/aaaa"
+          [showIcon]="true"
+          iconDisplay="input"
+          [readonlyInput]="true"
+          appendTo="body"
+        >
+          <ng-template #inputicon let-open="clickCallBack">
+            <lucide-icon
+              [img]="icons.calendar"
+              [size]="15"
+              (click)="open($event)"
+              aria-hidden="true"
+            />
+          </ng-template>
+        </p-datepicker>
+      </div>
+      @if (hasRange()) {
+        <p-button
+          label="Effacer"
+          ariaLabel="Effacer le filtre de dates"
+          severity="secondary"
+          size="small"
+          [text]="true"
+          (onClick)="setRange(null, null)"
+        >
+          <ng-template #icon>
+            <lucide-icon [img]="icons.clear" [size]="14" aria-hidden="true" />
+          </ng-template>
+        </p-button>
+      }
+    </div>
+  </div>
+
   <section class="charts-stack page-enter stagger-2">
     <div class="obs-card chart-card">
       <div class="hero-chart-head">
@@ -203,20 +276,34 @@
             </span>
           </div>
         </div>
-        @if (d.prediction.disponible) {
-          <span
-            class="delta-pill tabular"
-            [class.delta-down]="d.prediction.risque_incident"
-            [class.delta-up]="!d.prediction.risque_incident"
-          >
-            {{ d.prediction.pente_c_par_heure > 0 ? '+' : ''
-            }}{{ d.prediction.pente_c_par_heure | number: '1.2-2' }} °C/h
-          </span>
-        }
+        <div class="chart-actions">
+          @if (d.prediction.disponible && showForecast()) {
+            <span
+              class="delta-pill tabular"
+              [class.delta-down]="d.prediction.risque_incident"
+              [class.delta-up]="!d.prediction.risque_incident"
+            >
+              {{ d.prediction.pente_c_par_heure > 0 ? '+' : ''
+              }}{{ d.prediction.pente_c_par_heure | number: '1.2-2' }} °C/h
+            </span>
+          }
+          @if (d.series.length) {
+            <button
+              type="button"
+              class="chart-download"
+              aria-label="Télécharger la courbe de température en PNG"
+              pTooltip="Télécharger en PNG"
+              tooltipPosition="top"
+              (click)="downloadChart('temperature')"
+            >
+              <lucide-icon [img]="icons.download" [size]="15" aria-hidden="true" />
+            </button>
+          }
+        </div>
       </div>
       <div class="inline-legend">
         <span><i class="lg-line temp"></i> Mesurée</span>
-        @if (d.prediction.disponible) {
+        @if (d.prediction.disponible && showForecast()) {
           <span
             ><i class="lg-dash ai" [class.risk]="d.prediction.risque_incident"></i> Prévision
             IA</span
@@ -233,7 +320,11 @@
         @if (d.series.length === 0) {
           <div class="obs-empty">
             <strong>Aucune mesure de température</strong>
-            Envoyez une mesure depuis le simulateur ou démarrez le capteur MQTT.
+            @if (hasRange()) {
+              Aucune donnée sur ces dates. Choisissez une autre plage.
+            } @else {
+              Envoyez une mesure depuis le simulateur ou démarrez le capteur MQTT.
+            }
           </div>
         } @else {
           <canvas
@@ -264,12 +355,26 @@
             </span>
           </div>
         </div>
-        <span class="delta-pill delta-neutral tabular">
-          {{ d.stats.hum_min !== null ? (d.stats.hum_min | number: '1.0-0') : '—' }}–{{
-            d.stats.hum_max !== null ? (d.stats.hum_max | number: '1.0-0') : '—'
-          }}
-          %
-        </span>
+        <div class="chart-actions">
+          <span class="delta-pill delta-neutral tabular">
+            {{ d.stats.hum_min !== null ? (d.stats.hum_min | number: '1.0-0') : '—' }}–{{
+              d.stats.hum_max !== null ? (d.stats.hum_max | number: '1.0-0') : '—'
+            }}
+            %
+          </span>
+          @if (d.series.length) {
+            <button
+              type="button"
+              class="chart-download"
+              aria-label="Télécharger la courbe d’humidité en PNG"
+              pTooltip="Télécharger en PNG"
+              tooltipPosition="top"
+              (click)="downloadChart('humidite')"
+            >
+              <lucide-icon [img]="icons.download" [size]="15" aria-hidden="true" />
+            </button>
+          }
+        </div>
       </div>
       <div class="inline-legend">
         <span><i class="lg-line hum"></i> Humidité relative (%)</span>
@@ -278,7 +383,11 @@
         @if (d.series.length === 0) {
           <div class="obs-empty">
             <strong>Aucune mesure d'humidité</strong>
-            Envoyez une mesure depuis le simulateur ou démarrez le capteur MQTT.
+            @if (hasRange()) {
+              Aucune donnée sur ces dates. Choisissez une autre plage.
+            } @else {
+              Envoyez une mesure depuis le simulateur ou démarrez le capteur MQTT.
+            }
           </div>
         } @else {
           <canvas #humChart aria-label="Humidité relative en pourcentage" role="img"></canvas>
@@ -469,10 +578,22 @@
       <div class="forecast-head">
         <span class="section-heading" style="margin-bottom: 0">Prévision IA (2 h)</span>
         @if (d.prediction.disponible) {
-          <p-tag
-            [value]="d.prediction.risque_incident ? 'Risque' : 'Stable'"
-            [severity]="d.prediction.risque_incident ? 'danger' : 'success'"
-          />
+          <div class="chart-actions">
+            <p-tag
+              [value]="d.prediction.risque_incident ? 'Risque' : 'Stable'"
+              [severity]="d.prediction.risque_incident ? 'danger' : 'success'"
+            />
+            <button
+              type="button"
+              class="chart-download"
+              aria-label="Télécharger la prévision en PNG"
+              pTooltip="Télécharger en PNG"
+              tooltipPosition="top"
+              (click)="downloadChart('prevision')"
+            >
+              <lucide-icon [img]="icons.download" [size]="15" aria-hidden="true" />
+            </button>
+          </div>
         }
       </div>
 

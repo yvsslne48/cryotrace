@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Avg, Count, Max, Min
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import generics, status
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
@@ -176,6 +177,37 @@ def latest_reading(request):
     })
 
 
+def _lire_borne(request, nom):
+    """Lit une date ISO 8601 facultative ; lève ValueError si elle est invalide."""
+    brut = request.query_params.get(nom)
+    if not brut:
+        return None
+    valeur = parse_datetime(brut)
+    if valeur is None:
+        raise ValueError(nom)
+    return valeur if timezone.is_aware(valeur) else timezone.make_aware(valeur)
+
+
+def _mesures_pour_courbe(qs, groupes=75):
+    """Mesures dans l'ordre chronologique, réduites à environ 300 points.
+
+    Chaque groupe garde ses extrêmes de température et d'humidité : la courbe couvre
+    toute la période et aucun pic hors plage ne disparaît.
+    """
+    points = list(qs.order_by('dt', 'id').values_list('id', 'temp', 'hum'))
+    if len(points) <= groupes * 4:
+        return qs.order_by('dt', 'id')
+    gardes = {points[0][0], points[-1][0]}
+    for g in range(groupes):
+        groupe = points[g * len(points) // groupes:(g + 1) * len(points) // groupes]
+        for col in (1, 2):
+            valides = [p for p in groupe if p[col] is not None]
+            if valides:
+                gardes.add(min(valides, key=lambda p: p[col])[0])
+                gardes.add(max(valides, key=lambda p: p[col])[0])
+    return Dht11.objects.filter(pk__in=gardes).order_by('dt', 'id')
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def dashboard_summary(request):
@@ -183,11 +215,29 @@ def dashboard_summary(request):
     if denied is not None:
         return denied
     period = (request.query_params.get('period') or '24h').lower()
+    try:
+        date_from = _lire_borne(request, 'date_from')
+        date_to = _lire_borne(request, 'date_to')
+    except ValueError:
+        return Response({'detail': 'Date invalide.'}, status=status.HTTP_400_BAD_REQUEST)
+    if date_from and date_to and date_from >= date_to:
+        return Response(
+            {'detail': 'La date de début doit précéder la date de fin.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     cfg = Configuration.get_active()
     now = timezone.now()
 
     qs_all = Dht11.objects.all()
-    if period == '24h':
+    if date_from or date_to:
+        # Plage choisie dans les calendriers : début inclus, fin exclue.
+        period = 'custom'
+        qs_period = qs_all
+        if date_from:
+            qs_period = qs_period.filter(dt__gte=date_from)
+        if date_to:
+            qs_period = qs_period.filter(dt__lt=date_to)
+    elif period == '24h':
         qs_period = qs_all.filter(dt__gte=now - timedelta(hours=24))
     elif period == '7d':
         qs_period = qs_all.filter(dt__gte=now - timedelta(days=7))
@@ -200,14 +250,13 @@ def dashboard_summary(request):
     # Si aucune mesure dans les 24h (ex. données historiques), on renvoie les 60 dernières
     used_fallback = False
     if period == '24h' and not qs_period.exists() and qs_all.exists():
-        qs_series = qs_all.order_by('-dt', '-id')[:60]
+        series_list = list(reversed(qs_all.order_by('-dt', '-id')[:60]))
         qs_stats = qs_all
         used_fallback = True
     else:
-        qs_series = qs_period.order_by('-dt', '-id')[:300]
-        qs_stats = qs_period if qs_period.exists() else qs_all
+        series_list = _mesures_pour_courbe(qs_period)
+        qs_stats = qs_period if period == 'custom' or qs_period.exists() else qs_all
 
-    series_list = list(reversed(list(qs_series)))
     agg = qs_stats.filter(temp__isnull=False).aggregate(
         temp_min=Min('temp'),
         temp_max=Max('temp'),
